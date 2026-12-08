@@ -11,7 +11,7 @@ service cloud.firestore {
     match /settings/{id} { allow read: if true; allow write: if isCoord(); }
     match /staff/{em} { allow read: if isCoord() || (signedIn() && em == email()); allow write: if isCoord(); }
     match /questions/{qid} {
-      allow read: if resource.data.status == 'active' || isCoord() || isReviewer();
+      allow read: if isStaff() || resource.data.status == 'active';
       allow create: if isCoord() || (isReviewer() && request.resource.data.status == 'pending');
       allow update: if isCoord() || isReviewer();
       allow delete: if isCoord();

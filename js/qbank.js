@@ -1,7 +1,7 @@
 // ===================== بنك الأسئلة: الإدارة والمراجعة =====================
 // المنسق: صلاحيات كاملة. المعلم «مراجع الأسئلة»: يضيف ويقترح تعديلات ويعتمد أو يعيد للتعديل.
 // لا يدخل الاختبارات إلا السؤال «المعتمد».
-import { ABILITIES, LEVELS, BANK } from './data.js?v=12';
+import { ABILITIES, LEVELS, BANK } from './data.js?v=13';
 
 export const QSTATUS = {
   active: { t: 'معتمد', cls: 'b-strong' },
@@ -30,7 +30,7 @@ export function createQBank(h) {
   function view() {
     if (!canUse()) return '<div class="card empty">ليست لديك صلاحية مراجعة الأسئلة.</div>';
     const Q = S.questions || [];
-    if (!Q.length) return `<h1>بنك الأسئلة</h1>
+    if (!Q.length) return `<h1>بنك الأسئلة</h1>${S.qbError ? `<div class="elig no" style="margin-bottom:14px">تعذّر الوصول إلى بنك الأسئلة في قاعدة البيانات. أرسل هذه الرسالة للدعم الفني:<br><code style="direction:ltr;display:block;text-align:left">${esc(S.qbError)}</code></div>` : ''}
       <div class="card center" style="max-width:640px;margin:auto"><div style="font-size:44px">🗂️</div>
       <p>تعمل الاختبارات حاليًا على البنك الأساسي المرفق بالمنصة (<b>${staticCount()} سؤالًا</b>).</p>
       ${isCoord() ? `<p class="muted">لتتمكن أنت والمراجعون من تعديل الأسئلة وإضافة الجديد، انقل البنك إلى قاعدة البيانات مرة واحدة.</p>
@@ -158,7 +158,11 @@ export function createQBank(h) {
   }
 
   const actions = {
-    qbMigrate: async () => { await migrate(); await h.reload(); h.toast('تم نقل البنك، وكل أسئلته معتمدة'); },
+    qbMigrate: async el => {
+      el.disabled = true; el.textContent = 'جارٍ النقل…';
+      try { await migrate(); S.qbError = null; await h.reload(); h.toast('تم نقل البنك، وكل أسئلته معتمدة'); }
+      catch (e) { console.error(e); S.qbError = (e.code || '') + ' ' + (e.message || e); h.render(); }
+    },
     qbNew: () => h.modal(`<h2>إضافة سؤال جديد</h2>${form(null)}`),
     qbOpen: el => open(el.dataset.id),
     qbEdit: el => { const q = S.questions.find(x => x.id === el.dataset.id); document.querySelector('#qbEditBox').innerHTML = `<div class="card"><h3>تعديل</h3>${form(q, q.draft ? { ...q, ...q.draft } : q)}</div>`; document.querySelector('#qbEditBox').scrollIntoView({ behavior: 'smooth' }); },
