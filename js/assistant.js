@@ -1,8 +1,8 @@
 // ===================== المساعد الذكي «نَبيه» =====================
 // يعمل بنموذج Gemini عبر Firebase AI Logic (محمي بـ App Check)، ويعود إلى قاعدة إجابات محلية إن تعذّر الاتصال.
 // لا يُرسل أي بيانات طلاب إلى النموذج: يُرسل فقط سؤال المستخدم ودوره والشاشة التي هو فيها.
-import { AI_MODELS, SITE } from './config.js?v=17';
-import { MAWHIBA } from './data.js?v=17';
+import { AI_MODELS, SITE } from './config.js?v=18';
+import { MAWHIBA } from './data.js?v=18';
 
 const ROLE_T = { coordinator: 'منسق الموهوبين', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب', guest: 'زائر لم يسجّل الدخول' };
 
@@ -48,7 +48,7 @@ const GUIDE = `
 موهبة:
 ${MAWHIBA.about}
 الصفوف المستهدفة: من الثالث الابتدائي إلى الأول الثانوي. المستوى الأول: الثالث والرابع والخامس الابتدائي. الثاني: السادس الابتدائي والأول والثاني المتوسط. الثالث: الثالث المتوسط والأول الثانوي.
-خطوات التسجيل (التسجيل عبر موقع موهبة ثم منصة سديد sadeed.etec.gov.sa): ${MAWHIBA.steps.map((s, i) => `${i + 1}) ${s.t}: ${s.d.replace(/<[^>]+>/g, ' ')}`).join(' ')}\nرابط التسجيل في موهبة: https://www.mawhiba.sa/services/the-national-program-for-gifted-identification/ — منصة سديد: https://sadeed.etec.gov.sa/auth/signin
+خطوات التسجيل (التسجيل عبر موقع موهبة ثم منصة سديد sadeed.etec.gov.sa): ${MAWHIBA.steps.map((s, i) => `${i + 1}) ${s.t}: ${s.d.replace(/<[^>]+>/g, ' ')}`).join(' ')}\nيوجد في «دليل موهبة» فيديو يشرح التسجيل عبر سديد خطوة بخطوة.\nرابط التسجيل في موهبة: https://www.mawhiba.sa/services/the-national-program-for-gifted-identification/ — منصة سديد: https://sadeed.etec.gov.sa/auth/signin
 تنبيهات: ${MAWHIBA.notes.join(' ')}
 برامج لا تتطلب المقياس: ${MAWHIBA.noTestPrograms.join('، ')}.
 المواعيد الرسمية لكل عام تُعلن على موقع موهبة، ويضعها المنسق في المنصة.

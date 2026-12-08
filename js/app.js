@@ -1,11 +1,11 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=17';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=17';
-import { db, initDB, uid } from './db.js?v=17';
-import { createAssistant } from './assistant.js?v=17';
-import { createQBank } from './qbank.js?v=17';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=17';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=17';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=18';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=18';
+import { db, initDB, uid } from './db.js?v=18';
+import { createAssistant } from './assistant.js?v=18';
+import { createQBank } from './qbank.js?v=18';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=18';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=18';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -300,6 +300,10 @@ function viewMawhiba(child) {
     <p style="margin-top:0">${MAWHIBA.intro}${S.settings.regClose ? ` <b style="color:var(--r)">آخر موعد للتسجيل: ${new Date(S.settings.regClose + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' })}.</b>` : ''}</p>
     <ol class="steps">${MAWHIBA.steps.map(s => `<li><b>${s.t}</b><p>${s.d}</p></li>`).join('')}</ol>
     <div class="row">${MAWHIBA.links.map(l => `<a class="btn sec sm" href="${l.u}" target="_blank" rel="noopener">${l.t} ↗</a>`).join('')}</div></div>
+  <div class="card"><h3>🎬 شرح التسجيل بالفيديو</h3>
+    <p class="muted" style="margin-top:0">${MAWHIBA.video.title} — قناة ${MAWHIBA.video.channel}</p>
+    <div class="vid"><iframe src="https://www.youtube-nocookie.com/embed/${MAWHIBA.video.id}?rel=0" title="${MAWHIBA.video.title}" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+    <div class="row" style="margin-top:10px"><a class="btn sec sm" href="https://www.youtube.com/watch?v=${MAWHIBA.video.id}" target="_blank" rel="noopener">إذا لم يعمل الفيديو، شاهده على يوتيوب ↗</a></div></div>
   <div class="grid g2">
     <div class="card"><h3>📊 ماذا يقيس المقياس؟</h3>${MAWHIBA.axes.map((a, i) => `<div class="note"><span style="color:${Object.values(ABILITIES)[i].color};font-weight:800">●</span><span>${a}</span></div>`).join('')}
       <p class="muted" style="font-size:13px">الاختبار التجريبي في هذه المنصة يقيس نفس المحاور الأربعة، فيعرف ولي الأمر أين يحتاج ابنه إلى تدريب قبل المقياس الرسمي.</p></div>
