@@ -1,11 +1,11 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=19';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=19';
-import { db, initDB, uid } from './db.js?v=19';
-import { createAssistant } from './assistant.js?v=19';
-import { createQBank } from './qbank.js?v=19';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=19';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=19';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=20';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=20';
+import { db, initDB, uid } from './db.js?v=20';
+import { createAssistant } from './assistant.js?v=20';
+import { createQBank } from './qbank.js?v=20';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=20';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=20';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -588,13 +588,14 @@ function qrSVG(lib, text) {
   const q = lib(0, 'M'); q.addData(text); q.make();
   return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true });
 }
+const chunk = (a, n) => Array.from({ length: Math.ceil(a.length / n) }, (_, i) => a.slice(i * n, i * n + n));
 async function loginCards() {
   const P = (S.form.fStage ? S.profiles.filter(p => p.stage === S.form.fStage) : S.profiles).slice().sort((a, b) => (a.stage + a.grade + a.section + a.name).localeCompare(b.stage + b.grade + b.section + b.name, 'ar'));
   modal('<div class="empty">جارٍ تجهيز البطاقات…</div>');
   const lib = await loadQR();
   modal(`<div class="row no-print"><h2 style="margin:0">🪪 بطاقات الدخول (${P.length})</h2><span class="sp"></span><button class="btn" data-act="print">🖨️ طباعة</button></div>
   <p class="muted no-print" style="font-size:13.5px">ثماني بطاقات في كل صفحة A4. لطباعة مرحلة واحدة اخترها من فلتر المرحلة في صفحة الطلاب أولًا. يفتح رمز QR المنصة ويكتب رمز الطالب تلقائيًا، فيبقى على ولي الأمر إدخال الرقم السري فقط.</p>
-  <div class="idcards">${P.map(p => `
+  <div class="idpages">${chunk(P, 8).map(pg => `<div class="idpage">${pg.map(p => `
     <div class="idc">
       <div class="idc-top">
         <img src="assets/logo.png" alt="" class="idc-logo"><div class="idc-t"><b>بطاقة دخول · ${SITE.platformName}</b><span>${SITE.schoolName}</span></div><img src="assets/gifted.png" alt="" class="idc-logo">
@@ -608,7 +609,7 @@ async function loginCards() {
         <div class="idc-qr">${qrSVG(lib, siteURL() + '?c=' + encodeURIComponent(p.code))}<small>امسح للدخول</small></div>
       </div>
       <div class="idc-foot"><span dir="ltr">${esc(siteURL().replace(/^https?:\/\//, ''))}</span> — لا تشارك الرقم السري مع أحد</div>
-    </div>`).join('')}</div>`);
+    </div>`).join('')}</div>`).join('')}</div>`);
   document.querySelector('#modal .box').classList.add('wide');
 }
 
