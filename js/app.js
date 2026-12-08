@@ -1,0 +1,632 @@
+// ===================== كشّاف الموهوبين — التطبيق =====================
+import { SITE, DEMO_PASSWORDS } from './config.js';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js';
+import { db, initDB, uid } from './db.js';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin } from './analytics.js';
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const stageName = s => STAGES[s]?.name || '';
+const fmtPct = v => v === null || v === undefined ? '—' : v + '%';
+
+const S = { role: null, user: null, tab: null, students: [], results: [], nominations: [], settings: {}, profiles: [], quiz: null, form: {} };
+let timerId = null;
+
+// ---------------- أدوات عامة ----------------
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+function modal(html) {
+  closeModal();
+  const m = document.createElement('div'); m.className = 'modal'; m.id = 'modal';
+  m.innerHTML = `<div class="box"><button class="x" data-act="closeModal">×</button>${html}</div>`;
+  m.addEventListener('click', e => { if (e.target === m) closeModal(); });
+  document.body.appendChild(m);
+}
+function closeModal() { $('#modal')?.remove(); }
+function session(save) {
+  try {
+    if (save === null) sessionStorage.removeItem('kashaf_s');
+    else if (save) sessionStorage.setItem('kashaf_s', JSON.stringify(save));
+    else return JSON.parse(sessionStorage.getItem('kashaf_s') || 'null');
+  } catch (e) { return null; }
+}
+function download(name, text, type = 'text/plain') {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click();
+}
+const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+async function loadAll() {
+  [S.students, S.results, S.nominations, S.settings] = await Promise.all([db.list('students'), db.list('results'), db.list('nominations'), db.getSettings()]);
+  S.profiles = buildProfiles(S.students, S.results, S.nominations);
+}
+const prof = id => S.profiles.find(p => p.id === id);
+
+// ---------------- الرسوم ----------------
+function radar(scores, size = 260, compare = null) {
+  const c = size / 2, R = size / 2 - 46, n = AB_KEYS.length;
+  const pt = (i, v) => { const ang = -Math.PI / 2 + i * 2 * Math.PI / n; return [c + Math.cos(ang) * R * v / 100, c + Math.sin(ang) * R * v / 100]; };
+  let g = '';
+  [25, 50, 75, 100].forEach(l => { g += `<polygon points="${AB_KEYS.map((_, i) => pt(i, l).join(',')).join(' ')}" fill="none" stroke="#e2e8e4"/>`; });
+  AB_KEYS.forEach((a, i) => {
+    const [x, y] = pt(i, 100), [lx, ly] = pt(i, 128);
+    g += `<line x1="${c}" y1="${c}" x2="${x}" y2="${y}" stroke="#e2e8e4"/>`;
+    g += `<text x="${lx}" y="${ly}" text-anchor="middle" dominant-baseline="middle" font-size="12" font-weight="700" fill="${ABILITIES[a].color}">${ABILITIES[a].short}</text>`;
+  });
+  if (compare) g += `<polygon points="${AB_KEYS.map((a, i) => pt(i, compare[a] || 0).join(',')).join(' ')}" fill="rgba(95,111,103,.08)" stroke="#9aa8a1" stroke-dasharray="4 3"/>`;
+  g += `<polygon points="${AB_KEYS.map((a, i) => pt(i, scores[a] || 0).join(',')).join(' ')}" fill="rgba(31,122,77,.18)" stroke="#1f7a4d" stroke-width="2"/>`;
+  AB_KEYS.forEach((a, i) => { const [x, y] = pt(i, scores[a] || 0); g += `<circle cx="${x}" cy="${y}" r="4" fill="#1f7a4d"/>`; });
+  return `<svg viewBox="0 0 ${size} ${size}" width="100%" style="max-width:${size + 40}px;display:block;margin:auto" role="img" aria-label="ملف القدرات">${g}</svg>`;
+}
+const bar = (v, color = 'var(--g)') => `<div class="bar"><i style="width:${Math.max(0, Math.min(100, v || 0))}%;background:${color}"></i></div>`;
+function abilityBars(scores, label = '') {
+  return AB_KEYS.map(a => `<div style="margin-bottom:10px"><div class="row"><span>${ABILITIES[a].name}</span><span class="sp"></span><b>${fmtPct(scores?.[a])}</b></div>${bar(scores?.[a], ABILITIES[a].color)}</div>`).join('') + (label ? `<p class="muted" style="font-size:12.5px">${label}</p>` : '');
+}
+function histogram(values) {
+  const bins = [0, 0, 0, 0, 0]; values.forEach(v => bins[Math.min(4, Math.floor(v / 20))]++);
+  const mx = Math.max(1, ...bins), labels = ['0–19', '20–39', '40–59', '60–79', '80–100'];
+  return `<div style="display:flex;align-items:flex-end;gap:10px;height:170px;padding-top:10px">${bins.map((b, i) => `
+    <div style="flex:1;text-align:center"><div style="font-weight:800;font-size:13px">${b}</div>
+    <div style="height:${b / mx * 120}px;background:${i === 4 ? 'var(--g)' : i === 3 ? '#5fa882' : '#b9d8c7'};border-radius:8px 8px 0 0"></div>
+    <div class="muted" style="font-size:12px">${labels[i]}%</div></div>`).join('')}</div>`;
+}
+
+// ---------------- الترويسة ----------------
+function header() {
+  $('#pName').textContent = SITE.platformName; $('#sName').textContent = SITE.schoolName;
+  if (!$('#logoBox').dataset.done) {
+  $('#logoBox').dataset.done = '1';
+  const img = new Image(); img.className = 'logo'; img.alt = 'الشعار'; img.src = SITE.logo;
+  img.onerror = () => { $('#logoBox').innerHTML = '<div class="logo-fb">ك</div>'; };
+  img.onload = () => { $('#logoBox').innerHTML = ''; $('#logoBox').appendChild(img); };
+  }
+  const roleT = { coordinator: 'منسق الموهوبين', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' }[S.role];
+  const name = S.role === 'teacher' ? S.user.name : (S.role === 'parent' || S.role === 'student') ? prof(S.user.id)?.name : '';
+  $('#who').innerHTML = S.role ? `${roleT}${name ? ' — ' + esc(name) : ''}<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>` : `<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>`;
+  $('#logout').classList.toggle('hidden', !S.role);
+}
+function tabs(list) {
+  if (!list.find(t => t[0] === S.tab)) S.tab = list[0][0];
+  return `<nav class="tabs no-print">${list.map(([k, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
+}
+
+// ---------------- الدخول ----------------
+function viewLogin() {
+  const r = S.form.loginRole;
+  const roles = [
+    ['parent', '👨‍👦', 'ولي الأمر', 'تقارير ابنك ودليل موهبة'],
+    ['student', '🎓', 'الطالب', 'الاختبار التجريبي ونتيجتك'],
+    ['teacher', '📋', 'المعلم', 'ترشيح الطلاب المتميزين'],
+    ['coordinator', '⭐', 'منسق الموهوبين', 'لوحة التحكم والتحليل'],
+  ];
+  let form = '';
+  if (r === 'parent' || r === 'student') form = `
+    <div class="field"><label>رمز الطالب</label><input id="lCode" placeholder="مثال: M1234" autocomplete="off"></div>
+    <div class="field"><label>الرقم السري</label><input id="lPin" type="password" inputmode="numeric" placeholder="4 أرقام"></div>`;
+  else if (r === 'teacher') form = `
+    <div class="field"><label>اسم المعلم</label><input id="lName" placeholder="الاسم كما سيظهر في الترشيح"></div>
+    <div class="field"><label>كلمة مرور المعلمين</label><input id="lPass" type="password"></div>`;
+  else if (r === 'coordinator') form = `<div class="field"><label>كلمة مرور المنسق</label><input id="lPass" type="password"></div>`;
+  const demo = db.mode === 'local' ? `<div class="hint">الوضع التجريبي: كلمة مرور المنسق <b>${DEMO_PASSWORDS.coordinator}</b>، والمعلمين <b>${DEMO_PASSWORDS.teacher}</b>، والرقم السري لكل الطلاب التجريبيين <b>1234</b>. تجد رموز الطلاب في لوحة المنسق ← الطلاب.</div>` : '';
+  return `<div class="login">
+    <div class="hero"><h1>${SITE.platformName}</h1><p class="sub">منصة اكتشاف ورعاية الموهوبين في المراحل الابتدائية والمتوسطة والثانوية</p></div>
+    <div class="roles">${roles.map(([k, ic, t, d]) => `<div class="role ${r === k ? 'on' : ''}" data-act="pickRole" data-v="${k}"><div class="ic">${ic}</div><b>${t}</b><small>${d}</small></div>`).join('')}</div>
+    ${r ? `<div class="card login-form"><form id="loginForm">${form}<button class="btn" style="width:100%">دخول</button><div class="err" id="lErr"></div></form>${demo}</div>` : ''}
+    ${!r ? `<div class="card" style="margin-top:22px"><h3>🌟 دليل التسجيل في موهبة</h3><p class="muted" style="margin:0 0 10px">متاح لكل أولياء الأمور دون تسجيل دخول.</p><button class="btn sec" data-act="publicGuide">افتح الدليل</button></div>` : ''}
+  </div>`;
+}
+async function doLogin(e) {
+  e.preventDefault();
+  const r = S.form.loginRole, err = $('#lErr');
+  if (r === 'parent' || r === 'student') {
+    const code = $('#lCode').value.trim().toUpperCase(), pin = $('#lPin').value.trim();
+    const st = S.students.find(s => s.code === code && String(s.pin) === pin);
+    if (!st) return err.textContent = 'رمز الطالب أو الرقم السري غير صحيح.';
+    S.user = { id: st.id };
+  } else if (r === 'teacher') {
+    const name = $('#lName').value.trim();
+    if (!name) return err.textContent = 'اكتب اسمك.';
+    if ($('#lPass').value !== DEMO_PASSWORDS.teacher) return err.textContent = 'كلمة المرور غير صحيحة.';
+    S.user = { name };
+  } else {
+    if ($('#lPass').value !== DEMO_PASSWORDS.coordinator) return err.textContent = 'كلمة المرور غير صحيحة.';
+    S.user = {};
+  }
+  S.role = r; S.tab = null; session({ role: S.role, user: S.user }); render();
+}
+
+// ---------------- دليل موهبة ----------------
+function countdown() {
+  const o = S.settings.regOpen, c = S.settings.regClose;
+  if (!o || !c) return `<p class="muted center">لم يُعلن موعد التسجيل لهذا العام بعد. تابع موقع موهبة، وسيحدّث المنسق المواعيد هنا فور إعلانها.</p>`;
+  const now = new Date(), open = new Date(o + 'T00:00:00'), close = new Date(c + 'T23:59:59');
+  let target, label;
+  if (now < open) { target = open; label = 'يُفتح التسجيل بعد'; }
+  else if (now <= close) { target = close; label = 'التسجيل مفتوح الآن! يُغلق بعد'; }
+  else return `<p class="center"><b>أُغلق التسجيل لهذا العام</b> (${esc(o)} — ${esc(c)}).</p>`;
+  const ms = target - now, d = Math.floor(ms / 864e5), h = Math.floor(ms % 864e5 / 36e5), m = Math.floor(ms % 36e5 / 6e4);
+  return `<p class="center" style="margin:0"><b>${label}</b></p><div class="count"><div><b>${d}</b><small>يوم</small></div><div><b>${h}</b><small>ساعة</small></div><div><b>${m}</b><small>دقيقة</small></div></div>
+    <p class="center muted" style="font-size:13px;margin:0">فترة التسجيل: من ${esc(o)} إلى ${esc(c)}</p>`;
+}
+function eligibilityResult(stage, grade) {
+  if (!stage || !grade) return '';
+  const e = MAWHIBA.eligibility.find(x => x.stage === stage && x.grade === grade);
+  const sup = MAWHIBA.supportedGrades.some(x => x.stage === stage && x.grade === grade);
+  if (!e) return `<div class="elig no">الصف ${esc(grade)} ${stageName(stage)} ليس ضمن الصفوف المستهدفة في المقياس هذا العام. الصفوف المستهدفة من الثالث الابتدائي إلى الأول الثانوي. يمكنه المشاركة في برامج موهبة التي لا تتطلب المقياس (انظر أسفل الصفحة).</div>`;
+  return `<div class="elig ok">✅ مؤهل للتسجيل — <b>${e.level}</b>، والعمر المستهدف لهذا الصف ${e.age} سنة.${sup ? '<br>⭐ صفه من صفوف <b>الترشيح المدعوم</b>: قد يحصل على مقعد مجاني بترشيح المدرسة، فتواصل مع منسق الموهوبين.' : ''}<br>تذكّر: يؤدي الطالب المقياس مرة واحدة فقط في كل مستوى.</div>`;
+}
+function viewMawhiba(child) {
+  const st = S.form.eStage || child?.stage || '', gr = S.form.eGrade || child?.grade || '';
+  return `
+  <div class="card" style="background:linear-gradient(135deg,#1f7a4d,#16603c);color:#fff;border:0">
+    <h2 style="color:#fff">دليل التسجيل في موهبة</h2>
+    <p style="margin:0;opacity:.95">${MAWHIBA.about}</p>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>⏳ موعد التسجيل</h3>${countdown()}</div>
+    <div class="card"><h3>🔎 هل ابني مؤهل؟</h3>
+      <div class="row"><select id="eStage" style="flex:1"><option value="">المرحلة</option>${Object.entries(STAGES).map(([k, v]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <select id="eGrade" style="flex:1"><option value="">الصف</option>${st ? STAGES[st].grades.map(g => `<option ${gr === g ? 'selected' : ''}>${g}</option>`).join('') : ''}</select></div>
+      <div id="eRes">${eligibilityResult(st, gr)}</div>
+    </div>
+  </div>
+  <div class="card"><h3>📝 خطوات التسجيل</h3><ol class="steps">${MAWHIBA.steps.map(s => `<li><b>${s.t}</b><p>${s.d}</p></li>`).join('')}</ol>
+    <div class="row">${MAWHIBA.links.map(l => `<a class="btn sec sm" href="${l.u}" target="_blank" rel="noopener">${l.t} ↗</a>`).join('')}</div></div>
+  <div class="grid g2">
+    <div class="card"><h3>📊 ماذا يقيس المقياس؟</h3>${MAWHIBA.axes.map((a, i) => `<div class="note"><span style="color:${Object.values(ABILITIES)[i].color};font-weight:800">●</span><span>${a}</span></div>`).join('')}
+      <p class="muted" style="font-size:13px">الاختبار التجريبي في هذه المنصة يقيس نفس المحاور الأربعة، فيعرف ولي الأمر أين يحتاج ابنه إلى تدريب قبل المقياس الرسمي.</p></div>
+    <div class="card"><h3>⚠️ تنبيهات مهمة</h3>${MAWHIBA.notes.map(n => `<div class="note"><span>•</span><span>${n}</span></div>`).join('')}</div>
+  </div>
+  <div class="card"><h3>🏅 برامج من موهبة لا تتطلب المقياس</h3><div class="row">${MAWHIBA.noTestPrograms.map(p => `<span class="badge b-reg" style="font-size:14px;padding:6px 14px">${p}</span>`).join('')}</div></div>
+  <p class="muted" style="font-size:12.5px">المصدر: وثائق سياسات الترشيح والقبول في البرنامج الوطني للكشف عن الموهوبين المنشورة على موقع موهبة. التفاصيل قد تتغير سنويًا، فالمرجع النهائي هو الموقع الرسمي.</p>`;
+}
+
+// ---------------- ملف الطالب (تقرير) ----------------
+const RECS = {
+  lang: 'المناظرات والإلقاء، والكتابة الإبداعية، والقراءة المتقدمة ومناقشتها.',
+  math: 'كانجارو موهبة، وأولمبياد الرياضيات، والألغاز الهندسية، والبرمجة.',
+  sci: 'الأولمبياد الوطني للإبداع العلمي «إبداع»، والمشاريع العلمية، والروبوت.',
+  flex: 'بيبراس موهبة (التفكير الحاسوبي)، وألعاب الاستراتيجية، وبرامج التفكير مثل كورت.',
+};
+function stageAvg(stage) {
+  const rs = S.profiles.filter(p => p.stage === stage && p.result).map(p => p.result);
+  if (!rs.length) return null;
+  return Object.fromEntries(AB_KEYS.map(a => [a, Math.round(rs.reduce((x, r) => x + r.scores[a], 0) / rs.length)]));
+}
+function profileHTML(p, coord) {
+  const cat = CATEGORY[p.category], r = p.result;
+  const top = r ? [...AB_KEYS].sort((a, b) => r.scores[b] - r.scores[a]).slice(0, 2) : [];
+  return `
+  <div class="row"><div><h2 style="margin:0">${esc(p.name)}</h2><div class="muted">${stageName(p.stage)} — الصف ${esc(p.grade)} ${p.section ? '/ ' + esc(p.section) : ''} ${coord ? `— الرمز <b>${esc(p.code)}</b>` : ''}</div></div>
+  <span class="sp"></span><span class="badge ${cat.cls}" style="font-size:15px;padding:5px 16px">${cat.t}</span></div>
+  <div class="grid g4" style="margin:16px 0">
+    <div class="kpi g"><div class="v">${p.index ?? '—'}</div><div class="l">مؤشر الموهبة (من 100)</div></div>
+    <div class="kpi b"><div class="v">${fmtPct(p.pct)}</div><div class="l">ترتيبه المئيني بين أقرانه</div></div>
+    <div class="kpi y"><div class="v">${p.teacherScore ?? '—'}</div><div class="l">تقدير المعلمين</div></div>
+    <div class="kpi r"><div class="v">${p.parentScore ?? '—'}</div><div class="l">تقدير ولي الأمر</div></div>
+  </div>
+  ${p.flags.length ? `<div style="margin-bottom:12px">${p.flags.map(f => `<span class="flag ${f.k}">${f.t}</span>`).join('')}</div>` : ''}
+  ${r ? `<div class="grid g2">
+    <div class="card"><h3>ملف القدرات</h3>${radar(r.scores, 260, stageAvg(p.stage))}<div class="chart-legend center" style="justify-content:center"><span><i style="background:#1f7a4d"></i>الطالب</span><span><i style="background:#9aa8a1"></i>متوسط المرحلة</span></div></div>
+    <div class="card"><h3>الدرجات حسب المحور</h3>${abilityBars(r.scores)}
+      <p style="margin:6px 0 0">الدرجة الكلية: <b>${r.total}%</b> — تاريخ الاختبار: ${esc(r.date)}</p>
+      ${p.abPct ? `<p class="muted" style="font-size:13px;margin:4px 0 0">ترتيبه المئيني في كل محور: ${AB_KEYS.map(a => `${ABILITIES[a].short} ${p.abPct[a]}%`).join(' · ')}</p>` : ''}</div>
+  </div>
+  <div class="card"><h3>💡 توصيات الرعاية</h3>
+    <p>أبرز نقاط القوة: <b>${top.map(a => ABILITIES[a].name).join('، ')}</b>.</p>
+    ${top.map(a => `<div class="note"><span style="color:${ABILITIES[a].color}">●</span><span><b>${ABILITIES[a].short}:</b> ${RECS[a]}</span></div>`).join('')}
+  </div>` : `<div class="card empty">لم يؤدِّ الطالب الاختبار التجريبي بعد.</div>`}
+  <div class="card"><h3>الترشيحات (${p.nominations.length})</h3>
+    ${p.nominations.length ? p.nominations.map(n => `<div class="note"><span>${n.by === 'teacher' ? '📋' : '👨‍👦'}</span><span><b>${esc(n.byName)}</b> — تقدير ${n.score}/100 — ${esc(n.date)}${n.note ? `<br><span class="muted">${esc(n.note)}</span>` : ''}</span></div>`).join('') : '<p class="muted">لا توجد ترشيحات.</p>'}
+  </div>
+  <div class="card"><h3>موهبة</h3><p style="margin:0">${p.mawhiba?.registered ? '✅ مسجّل في المقياس' : '⬜ لم يُسجَّل بعد'}${p.mawhiba?.score ? ` — الدرجة: <b>${esc(p.mawhiba.score)}</b>` : ''}</p></div>
+  <div class="row no-print"><button class="btn sec" data-act="print">🖨️ طباعة التقرير</button>
+    ${coord ? `<span class="sp"></span><button class="btn ghost sm" data-act="editStudent" data-id="${p.id}">تعديل البيانات</button>
+    ${p.testedCount ? `<button class="btn ghost sm" data-act="resetTest" data-id="${p.id}">السماح بإعادة الاختبار</button>` : ''}
+    <button class="btn red sm" data-act="delStudent" data-id="${p.id}">حذف الطالب</button>` : ''}</div>`;
+}
+
+// ---------------- المنسق ----------------
+function viewCoordinator() {
+  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
+  return t + body;
+}
+function coordDash() {
+  const P = S.profiles, tested = P.filter(p => p.result);
+  const strong = P.filter(p => p.category === 'strong'), hidden = P.filter(p => p.flags.some(f => f.k === 'hidden' || f.k === 'unnoticed'));
+  const sup = P.filter(p => p.flags.some(f => f.k === 'supported'));
+  const top = [...P].filter(p => p.index !== null).sort((a, b) => b.index - a.index).slice(0, 10);
+  const stageRows = Object.keys(STAGES).map(s => {
+    const ps = P.filter(p => p.stage === s), avg = stageAvg(s);
+    return `<div class="card"><div class="row"><h3 style="margin:0">المرحلة ${STAGES[s].name}</h3><span class="sp"></span><span class="muted">${ps.filter(p => p.result).length} / ${ps.length} أدّوا الاختبار</span></div>
+      <div style="margin-top:10px">${avg ? abilityBars(avg, 'متوسط درجات المرحلة') : '<p class="muted">لا توجد نتائج بعد.</p>'}</div>
+      <p style="margin:0">مرشحون أقوياء: <b>${ps.filter(p => p.category === 'strong').length}</b> · واعدون: <b>${ps.filter(p => p.category === 'promising').length}</b></p></div>`;
+  }).join('');
+  return `
+  <h1>لوحة المؤشرات</h1><p class="sub">صورة شاملة لاكتشاف الموهوبين في المراحل الثلاث.</p>
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="kpi"><div class="v">${P.length}</div><div class="l">طالب في المنصة</div></div>
+    <div class="kpi b"><div class="v">${tested.length}</div><div class="l">أدّوا الاختبار التجريبي (${P.length ? Math.round(tested.length / P.length * 100) : 0}%)</div></div>
+    <div class="kpi g"><div class="v">${strong.length}</div><div class="l">مرشح قوي</div></div>
+    <div class="kpi r"><div class="v">${hidden.length}</div><div class="l">موهوب خفي / لم يُلحظ</div></div>
+    <div class="kpi y"><div class="v">${P.filter(p => p.mawhiba?.registered).length}</div><div class="l">مسجّلون في موهبة</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>🏆 أعلى 10 في مؤشر الموهبة</h3><div class="tbl"><table><tr><th>#</th><th>الطالب</th><th>المرحلة</th><th>المؤشر</th><th>التصنيف</th></tr>
+      ${top.map((p, i) => `<tr><td>${i + 1}</td><td><a href="#" data-act="openStudent" data-id="${p.id}">${esc(p.name)}</a></td><td>${stageName(p.stage)} ${esc(p.grade)}</td><td><b>${p.index}</b></td><td><span class="badge ${CATEGORY[p.category].cls}">${CATEGORY[p.category].t}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">لا توجد بيانات</td></tr>'}
+    </table></div></div>
+    <div class="card"><h3>🔔 تنبيهات الكشف</h3>
+      ${hidden.length ? hidden.slice(0, 8).map(p => `<div class="note"><span>🔍</span><span><a href="#" data-act="openStudent" data-id="${p.id}">${esc(p.name)}</a> <span class="muted">(${stageName(p.stage)} ${esc(p.grade)})</span><br>${p.flags.filter(f => f.k === 'hidden' || f.k === 'unnoticed').map(f => `<span class="flag">${f.t}</span>`).join('')}</span></div>`).join('') : '<p class="muted">لا توجد تنبيهات حاليًا.</p>'}
+      <h3 style="margin-top:14px">⭐ مقترحون للترشيح المدعوم في موهبة (${sup.length})</h3>
+      ${sup.length ? sup.map(p => `<span class="flag supported"><a href="#" data-act="openStudent" data-id="${p.id}" style="color:inherit">${esc(p.name)}</a> — ${stageName(p.stage)} ${esc(p.grade)}</span>`).join('') : '<p class="muted">لا يوجد حاليًا.</p>'}
+    </div>
+  </div>
+  <div class="grid g3">${stageRows}</div>`;
+}
+function coordStudents() {
+  const f = S.form;
+  let P = S.profiles;
+  if (f.fStage) P = P.filter(p => p.stage === f.fStage);
+  if (f.fCat) P = P.filter(p => p.category === f.fCat);
+  if (f.fQ) P = P.filter(p => p.name.includes(f.fQ) || p.code.includes(f.fQ.toUpperCase()));
+  const sortKey = f.fSort || 'index';
+  P = [...P].sort((a, b) => sortKey === 'name' ? a.name.localeCompare(b.name, 'ar') : (b[sortKey] ?? -1) - (a[sortKey] ?? -1));
+  return `
+  <div class="row"><div><h1>الطلاب</h1><p class="sub">${S.profiles.length} طالبًا — اضغط على الاسم لفتح الملف الكامل.</p></div><span class="sp"></span>
+    <button class="btn" data-act="addStudent">+ إضافة طالب</button><button class="btn sec" data-act="importCsv">استيراد من Excel</button>
+    <button class="btn ghost" data-act="exportCsv">تصدير</button><button class="btn ghost" data-act="cards">بطاقات الدخول</button></div>
+  <div class="card row">
+    <input id="fQ" placeholder="بحث بالاسم أو الرمز" value="${esc(f.fQ || '')}" style="flex:2;min-width:180px">
+    <select id="fStage" style="flex:1"><option value="">كل المراحل</option>${Object.entries(STAGES).map(([k, v]) => `<option value="${k}" ${f.fStage === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+    <select id="fCat" style="flex:1"><option value="">كل التصنيفات</option>${Object.entries(CATEGORY).map(([k, v]) => `<option value="${k}" ${f.fCat === k ? 'selected' : ''}>${v.t}</option>`).join('')}</select>
+    <select id="fSort" style="flex:1">${[['index', 'ترتيب: مؤشر الموهبة'], ['pct', 'ترتيب: المئين'], ['academicAvg', 'ترتيب: المعدل'], ['name', 'ترتيب: الاسم']].map(([k, t]) => `<option value="${k}" ${sortKey === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+  </div>
+  <div class="tbl"><table><tr><th>الطالب</th><th>المرحلة / الصف</th><th>الرمز</th><th>الاختبار</th><th>المئين</th><th>المعلم</th><th>المعدل</th><th>المؤشر</th><th>التصنيف</th><th>تنبيهات</th></tr>
+  ${P.map(p => `<tr><td><a href="#" data-act="openStudent" data-id="${p.id}"><b>${esc(p.name)}</b></a></td><td>${stageName(p.stage)} — ${esc(p.grade)}${p.section ? '/' + esc(p.section) : ''}</td><td>${esc(p.code)}</td>
+    <td>${p.result ? p.result.total + '%' : '<span class="muted">—</span>'}</td><td>${fmtPct(p.pct)}</td><td>${p.teacherScore ?? '—'}</td><td>${p.academicAvg ?? '—'}</td>
+    <td><b>${p.index ?? '—'}</b></td><td><span class="badge ${CATEGORY[p.category].cls}">${CATEGORY[p.category].t}</span></td>
+    <td>${p.flags.filter(x => x.k !== 'ability').map(x => `<span class="flag ${x.k}" title="${x.t}">${x.k === 'hidden' ? 'خفي' : x.k === 'unnoticed' ? 'لم يُلحظ' : 'مدعوم'}</span>`).join('')}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">لا يوجد طلاب مطابقون</td></tr>'}
+  </table></div>`;
+}
+function coordAnalysis() {
+  const stage = S.form.aStage || 'primary';
+  const rs = S.profiles.filter(p => p.stage === stage && p.result).map(p => p.result);
+  const ia = itemAnalysis(stage, rs);
+  const avg = stageAvg(stage);
+  return `
+  <h1>تحليل الاختبارات التجريبية</h1><p class="sub">يعتمد التحليل على آخر محاولة لكل طالب.</p>
+  <div class="card row"><label style="margin:0">المرحلة:</label>${Object.entries(STAGES).map(([k, v]) => `<button class="btn ${stage === k ? '' : 'sec'} sm" data-act="aStage" data-v="${k}">${v.name}</button>`).join('')}</div>
+  <div class="grid g4" style="margin-bottom:16px">
+    <div class="kpi b"><div class="v">${rs.length}</div><div class="l">طالبًا أدّوا الاختبار</div></div>
+    <div class="kpi g"><div class="v">${rs.length ? Math.round(rs.reduce((x, r) => x + r.total, 0) / rs.length) : '—'}%</div><div class="l">متوسط الدرجة الكلية</div></div>
+    <div class="kpi y"><div class="v">${rs.filter(r => r.total >= 80).length}</div><div class="l">حصلوا على 80% فأكثر</div></div>
+    <div class="kpi r"><div class="v">${rs.length ? Math.round(rs.reduce((x, r) => x + r.durationSec, 0) / rs.length / 60) : '—'}</div><div class="l">متوسط زمن الإجابة (دقيقة)</div></div>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>متوسط المحاور</h3>${avg ? abilityBars(avg) + radar(avg, 220) : '<p class="muted">لا توجد نتائج.</p>'}</div>
+    <div class="card"><h3>توزيع الدرجات الكلية</h3>${rs.length ? histogram(rs.map(r => r.total)) : '<p class="muted">لا توجد نتائج.</p>'}
+      <p class="muted" style="font-size:13px">الطلاب في العمود الأخير (80–100%) هم المرشحون للتقييم المعمّق.</p></div>
+  </div>
+  <div class="card"><h3>تحليل الأسئلة</h3>
+    <p class="muted" style="font-size:13px;margin-top:0"><b>معامل الصعوبة</b> = نسبة من أجابوا صحيحًا. <b>معامل التمييز</b> = الفرق بين نسبة الإجابة الصحيحة في أعلى 27% وأدنى 27% من الطلاب؛ كلما ارتفع كان السؤال أقدر على تمييز الموهوب (0.4 فأكثر ممتاز، وأقل من 0.2 يحتاج مراجعة).</p>
+    ${ia.items.length ? `<div class="tbl"><table><tr><th>#</th><th>السؤال</th><th>المحور</th><th>الصعوبة</th><th>التمييز</th><th>الحكم</th></tr>
+    ${ia.items.map((q, i) => `<tr><td>${i + 1}</td><td style="max-width:420px">${esc(q.q)}</td><td>${ABILITIES[q.a].short}</td><td style="min-width:110px">${q.diff}% ${bar(q.diff, '#9aa8a1')}</td><td><b>${q.disc}</b></td>
+      <td><span class="badge ${q.note.startsWith('ممتاز') ? 'b-strong' : q.note === 'جيد' ? 'b-reg' : 'b-prom'}">${q.note}</span></td></tr>`).join('')}</table></div>`
+      : `<p class="muted">يحتاج تحليل الأسئلة إلى 4 نتائج على الأقل في هذه المرحلة (المتوفر: ${ia.n}).</p>`}
+  </div>`;
+}
+function coordNoms() {
+  const N = [...S.nominations].sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return `<h1>الترشيحات</h1><p class="sub">ترشيحات المعلمين وأولياء الأمور بناءً على قوائم السمات السلوكية.</p>
+  <div class="tbl"><table><tr><th>التاريخ</th><th>الطالب</th><th>المرحلة</th><th>المرشِّح</th><th>النوع</th><th>التقدير</th><th>ملاحظة</th><th></th></tr>
+  ${N.map(n => { const p = prof(n.studentId); return p ? `<tr><td>${esc(n.date)}</td><td><a href="#" data-act="openStudent" data-id="${p.id}">${esc(p.name)}</a></td><td>${stageName(p.stage)} ${esc(p.grade)}</td><td>${esc(n.byName)}</td>
+    <td>${n.by === 'teacher' ? 'معلم' : 'ولي أمر'}</td><td style="min-width:110px"><b>${n.score}</b> ${bar(n.score)}</td><td class="muted">${esc(n.note || '')}</td><td><button class="btn ghost sm" data-act="delNom" data-id="${n.id}">حذف</button></td></tr>` : ''; }).join('') || '<tr><td colspan="8" class="empty">لا توجد ترشيحات بعد.</td></tr>'}
+  </table></div>`;
+}
+function coordSettings() {
+  const s = S.settings;
+  return `<h1>الإعدادات</h1>
+  <div class="grid g2">
+    <div class="card"><h3>مواعيد التسجيل في موهبة</h3><p class="muted" style="margin-top:0;font-size:13px">تظهر لأولياء الأمور كعدّاد تنازلي. حدّثها كل عام من موقع موهبة الرسمي.</p>
+      <div class="field"><label>بداية التسجيل</label><input type="date" id="sOpen" value="${esc(s.regOpen || '')}"></div>
+      <div class="field"><label>نهاية التسجيل</label><input type="date" id="sClose" value="${esc(s.regClose || '')}"></div>
+      <div class="field"><label>إعلان يظهر للطلاب وأولياء الأمور (اختياري)</label><textarea id="sAnn" rows="2">${esc(s.announcement || '')}</textarea></div>
+      <button class="btn" data-act="saveSettings">حفظ</button></div>
+    <div class="card"><h3>البيانات</h3>
+      <p>وضع التشغيل: <b>${db.mode === 'firebase' ? 'متصل بقاعدة بيانات Firebase' : 'تجريبي (البيانات محفوظة في هذا المتصفح فقط)'}</b></p>
+      <div class="row" style="margin-bottom:10px"><button class="btn sec" data-act="backup">تنزيل نسخة احتياطية</button><button class="btn sec" data-act="restore">استعادة نسخة</button></div>
+      <div class="row"><button class="btn ghost" data-act="loadDemo">تحميل بيانات تجريبية</button><button class="btn red" data-act="clearAll">حذف كل البيانات</button></div>
+      <input type="file" id="restoreFile" accept=".json" class="hidden"></div>
+  </div>`;
+}
+
+// ---------------- نماذج الطالب ----------------
+function studentForm(p = {}) {
+  const st = p.stage || 'primary';
+  modal(`<h2>${p.id ? 'تعديل بيانات الطالب' : 'إضافة طالب'}</h2><form id="stForm" data-id="${p.id || ''}">
+    <div class="field"><label>الاسم الكامل</label><input name="name" required value="${esc(p.name || '')}"></div>
+    <div class="grid g3"><div class="field"><label>المرحلة</label><select name="stage" id="stStage">${Object.entries(STAGES).map(([k, v]) => `<option value="${k}" ${st === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select></div>
+    <div class="field"><label>الصف</label><select name="grade" id="stGrade">${STAGES[st].grades.map(g => `<option ${p.grade === g ? 'selected' : ''}>${g}</option>`).join('')}</select></div>
+    <div class="field"><label>الشعبة</label><input name="section" value="${esc(p.section || '')}"></div></div>
+    <div class="grid g3"><div class="field"><label>المعدل الدراسي</label><input name="academicAvg" type="number" min="0" max="100" value="${esc(p.academicAvg ?? '')}"></div>
+    <div class="field"><label>الرقم السري للدخول</label><input name="pin" value="${esc(p.pin || makePin())}"></div>
+    <div class="field"><label>درجة مقياس موهبة</label><input name="mscore" type="number" min="1000" max="2000" value="${esc(p.mawhiba?.score ?? '')}"></div></div>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="mreg" style="width:auto" ${p.mawhiba?.registered ? 'checked' : ''}> مسجّل في مقياس موهبة</label>
+    <div class="row" style="margin-top:14px"><button class="btn">حفظ</button><button type="button" class="btn ghost" data-act="closeModal">إلغاء</button></div></form>`);
+}
+async function saveStudent(e) {
+  e.preventDefault();
+  const f = new FormData(e.target), id = e.target.dataset.id;
+  const old = S.students.find(s => s.id === id) || {};
+  const obj = { ...old, id: id || undefined, name: f.get('name').trim(), stage: f.get('stage'), grade: f.get('grade'), section: f.get('section').trim(),
+    academicAvg: f.get('academicAvg') ? Number(f.get('academicAvg')) : null, pin: f.get('pin').trim() || makePin(),
+    mawhiba: { registered: !!f.get('mreg'), score: f.get('mscore') ? Number(f.get('mscore')) : null } };
+  if (!obj.code) obj.code = makeCode(new Set(S.students.map(s => s.code)));
+  await db.put('students', obj); closeModal(); await loadAll(); render(); toast('تم الحفظ');
+}
+function importDialog() {
+  modal(`<h2>استيراد الطلاب</h2>
+  <p>انسخ الأعمدة من Excel والصقها هنا، بهذا الترتيب: <b>الاسم، المرحلة، الصف، الشعبة، المعدل</b> (الشعبة والمعدل اختياريان).</p>
+  <p class="muted" style="font-size:13px">المرحلة تُكتب: ابتدائي أو متوسط أو ثانوي. الصف: الأول، الثاني، ... مثال:<br><code>محمد أحمد الشهري	متوسط	الأول	1	92</code></p>
+  <textarea id="csvIn" rows="9" placeholder="الصق هنا…"></textarea>
+  <div class="row" style="margin-top:12px"><button class="btn" data-act="doImport">استيراد</button><span class="muted" style="font-size:13px">سيُنشأ لكل طالب رمز ورقم سري تلقائيًا.</span></div>`);
+}
+async function doImport() {
+  const map = { 'ابتدائي': 'primary', 'الابتدائية': 'primary', 'ابتدائية': 'primary', 'متوسط': 'middle', 'المتوسطة': 'middle', 'متوسطة': 'middle', 'ثانوي': 'secondary', 'الثانوية': 'secondary', 'ثانوية': 'secondary' };
+  const codes = new Set(S.students.map(s => s.code)), out = [], bad = [];
+  $('#csvIn').value.split('\n').map(l => l.trim()).filter(Boolean).forEach((line, i) => {
+    const c = line.split(/\t|,|،/).map(x => x.trim());
+    const stage = map[c[1]]; let grade = c[2] || '';
+    if (grade && !grade.startsWith('ال')) grade = 'ال' + grade;
+    if (!c[0] || !stage || !STAGES[stage].grades.includes(grade)) return bad.push(i + 1);
+    out.push({ id: uid(), name: c[0], stage, grade, section: c[3] || '', academicAvg: c[4] ? Number(c[4]) : null, code: makeCode(codes), pin: makePin(), mawhiba: { registered: false, score: null } });
+  });
+  if (out.length) await db.putMany('students', out);
+  closeModal(); await loadAll(); render();
+  toast(`تم استيراد ${out.length} طالبًا${bad.length ? ` — أسطر لم تُقرأ: ${bad.join('، ')}` : ''}`);
+}
+function exportCsv() {
+  const rows = [['الاسم', 'المرحلة', 'الصف', 'الشعبة', 'الرمز', 'الرقم السري', 'المعدل', 'درجة الاختبار', 'المئين', 'تقدير المعلم', 'تقدير ولي الأمر', 'مؤشر الموهبة', 'التصنيف', 'مسجل في موهبة']];
+  S.profiles.forEach(p => rows.push([p.name, stageName(p.stage), p.grade, p.section, p.code, p.pin, p.academicAvg ?? '', p.result?.total ?? '', p.pct ?? '', p.teacherScore ?? '', p.parentScore ?? '', p.index ?? '', CATEGORY[p.category].t, p.mawhiba?.registered ? 'نعم' : 'لا']));
+  download('طلاب-كشاف-الموهوبين.csv', '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
+}
+function loginCards() {
+  const P = S.form.fStage ? S.profiles.filter(p => p.stage === S.form.fStage) : S.profiles;
+  modal(`<div class="row no-print"><h2 style="margin:0">بطاقات الدخول (${P.length})</h2><span class="sp"></span><button class="btn" data-act="print">طباعة</button></div>
+  <p class="muted no-print">تُسلَّم لولي الأمر والطالب. استخدم فلتر المرحلة في صفحة الطلاب لطباعة مرحلة واحدة.</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">${P.map(p => `
+    <div style="border:1.5px dashed #9aa8a1;border-radius:12px;padding:12px;break-inside:avoid">
+      <b>${SITE.platformName}</b><div class="muted" style="font-size:12px">${SITE.schoolName}</div>
+      <div style="margin:6px 0">${esc(p.name)}<br><span class="muted">${stageName(p.stage)} — ${esc(p.grade)}</span></div>
+      <div>رمز الطالب: <b style="font-size:17px">${esc(p.code)}</b> &nbsp; الرقم السري: <b style="font-size:17px">${esc(p.pin)}</b></div>
+      <div class="muted" style="font-size:11.5px;margin-top:4px">الرابط: ${esc(location.origin + location.pathname)}</div></div>`).join('')}</div>`);
+}
+
+// ---------------- قائمة السمات (ترشيح) ----------------
+function traitsForm(traits, key) {
+  const vals = S.form[key] || {};
+  return traits.map((t, i) => `<div class="trait"><span>${i + 1}. ${t}</span><div class="scale">${TRAIT_SCALE.map((s, j) => `<button type="button" class="${vals[i] === j + 1 ? 'on' : ''}" data-act="rate" data-k="${key}" data-i="${i}" data-v="${j + 1}">${s}</button>`).join('')}</div></div>`).join('');
+}
+async function submitNomination(by, studentId, traits, key, byName) {
+  const vals = S.form[key] || {};
+  if (!studentId) return toast('اختر الطالب أولًا');
+  if (Object.keys(vals).length < traits.length) return toast(`أكمل تقدير جميع العبارات (${Object.keys(vals).length} من ${traits.length})`);
+  const ratings = traits.map((_, i) => vals[i]);
+  const note = $('#nomNote')?.value.trim() || '';
+  const id = by === 'parent' ? 'np_' + studentId : undefined; // ترشيح واحد لولي الأمر يُحدَّث
+  await db.put('nominations', { id, studentId, by, byName, ratings, score: traitScore(ratings), note, date: new Date().toISOString().slice(0, 10) });
+  S.form[key] = {}; await loadAll(); render(); toast('تم إرسال الترشيح، شكرًا لك');
+}
+
+// ---------------- المعلم ----------------
+function viewTeacher() {
+  const t = tabs([['nominate', 'ترشيح طالب'], ['mine', 'ترشيحاتي'], ['alerts', 'طلاب يستحقون نظرة']]);
+  const sel = S.form.tStudent || '';
+  if (S.tab === 'nominate') {
+    const stage = S.form.tStage || '';
+    const list = S.profiles.filter(p => !stage || p.stage === stage).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+    return t + `<h1>ترشيح طالب</h1><p class="sub">قيّم سلوك الطالب كما تلاحظه في الفصل. لا توجد إجابات صحيحة أو خاطئة، والمهم دقة الملاحظة.</p>
+    <div class="card"><div class="row"><select id="tStage" style="flex:1"><option value="">كل المراحل</option>${Object.entries(STAGES).map(([k, v]) => `<option value="${k}" ${stage === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <select id="tStudent" style="flex:2"><option value="">اختر الطالب…</option>${list.map(p => `<option value="${p.id}" ${sel === p.id ? 'selected' : ''}>${esc(p.name)} — ${stageName(p.stage)} ${esc(p.grade)}</option>`).join('')}</select></div></div>
+    <div class="card">${traitsForm(TEACHER_TRAITS, 'tTraits')}
+      <div class="field" style="margin-top:12px"><label>ملاحظة أو موقف يدل على تميّزه (اختياري)</label><textarea id="nomNote" rows="2"></textarea></div>
+      <button class="btn" data-act="submitTeacherNom">إرسال الترشيح</button></div>`;
+  }
+  if (S.tab === 'mine') {
+    const mine = S.nominations.filter(n => n.by === 'teacher' && n.byName === S.user.name);
+    return t + `<h1>ترشيحاتي</h1><div class="tbl"><table><tr><th>التاريخ</th><th>الطالب</th><th>التقدير</th><th>حالته الآن</th></tr>
+      ${mine.map(n => { const p = prof(n.studentId); return p ? `<tr><td>${esc(n.date)}</td><td>${esc(p.name)}</td><td>${n.score}</td><td><span class="badge ${CATEGORY[p.category].cls}">${CATEGORY[p.category].t}</span></td></tr>` : ''; }).join('') || '<tr><td colspan="4" class="empty">لم ترشّح أي طالب بعد.</td></tr>'}</table></div>`;
+  }
+  const al = S.profiles.filter(p => p.flags.some(f => f.k === 'unnoticed'));
+  return t + `<h1>طلاب يستحقون نظرة</h1><p class="sub">هؤلاء أداؤهم في الاختبار التجريبي مرتفع جدًا ولم يرشحهم أي معلم بعد. هل لاحظت عليهم سمات تميّز؟</p>
+    ${al.length ? `<div class="grid g3">${al.map(p => `<div class="card"><b>${esc(p.name)}</b><div class="muted">${stageName(p.stage)} — ${esc(p.grade)}</div><p style="margin:6px 0">${p.flags.filter(f => f.k === 'ability').map(f => f.t).join('') || ''}</p><button class="btn sec sm" data-act="nominateThis" data-id="${p.id}">ترشيحه الآن</button></div>`).join('')}</div>` : '<div class="card empty">لا يوجد طلاب في هذه القائمة حاليًا.</div>'}`;
+}
+
+// ---------------- الطالب ----------------
+function viewStudent() {
+  const p = prof(S.user.id);
+  if (S.quiz) return viewQuiz();
+  const t = tabs([['test', 'الاختبار التجريبي'], ['result', 'نتيجتي'], ['guide', 'دليل موهبة']]);
+  const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
+  if (S.tab === 'test') {
+    const qs = BANK[p.stage];
+    return t + ann + `<div class="card center" style="max-width:640px;margin:auto">
+      <div style="font-size:46px">🧠</div><h1>أهلًا ${esc(p.name.split(' ')[0])}!</h1>
+      <p>اختبار القدرات التجريبي للمرحلة ${stageName(p.stage)}: <b>${qs.length} سؤالًا</b> في <b>${TEST_MINUTES[p.stage]} دقيقة</b>، ويقيس أربع قدرات: ${AB_KEYS.map(a => ABILITIES[a].short).join('، ')}.</p>
+      <p class="muted">ركّز واقرأ كل سؤال جيدًا. يمكنك التنقل بين الأسئلة وتغيير إجابتك قبل التسليم.</p>
+      ${p.testedCount ? `<p class="elig ok">أدّيت الاختبار بتاريخ ${esc(p.result.date)}. شاهد نتيجتك في تبويب «نتيجتي». لإعادته، اطلب ذلك من منسق الموهوبين.</p>` : `<button class="btn" style="font-size:17px;padding:12px 30px" data-act="startQuiz">ابدأ الاختبار</button>`}
+    </div>`;
+  }
+  if (S.tab === 'result') {
+    if (!p.result) return t + `<div class="card empty">لم تؤدِّ الاختبار بعد.</div>`;
+    const r = p.result, top = [...AB_KEYS].sort((a, b) => r.scores[b] - r.scores[a]);
+    return t + `<div class="grid g2"><div class="card center"><h2>نتيجتك: ${r.total}%</h2>${radar(r.scores, 260)}</div>
+      <div class="card"><h3>قدراتك</h3>${abilityBars(r.scores)}
+      <div class="elig ok">🌟 أقوى قدراتك: <b>${ABILITIES[top[0]].name}</b>. ننصحك بـ: ${RECS[top[0]]}</div>
+      <p class="muted" style="font-size:13px">وتحتاج إلى تدريب أكثر في: ${ABILITIES[top[3]].name}.</p></div></div>`;
+  }
+  return t + viewMawhiba(p);
+}
+function startQuiz() {
+  const p = prof(S.user.id);
+  const qs = shuffle(BANK[p.stage]).map(q => ({ ...q, opts: shuffle(q.o) }));
+  S.quiz = { stage: p.stage, qs, idx: 0, ans: {}, end: Date.now() + TEST_MINUTES[p.stage] * 60000, start: Date.now() };
+  render(); tick();
+}
+function tick() {
+  clearInterval(timerId);
+  timerId = setInterval(() => {
+    if (!S.quiz) return clearInterval(timerId);
+    const left = Math.max(0, S.quiz.end - Date.now()), el = $('#timer');
+    if (el) { el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`; el.classList.toggle('low', left < 120000); }
+    if (!left) { clearInterval(timerId); finishQuiz(true); }
+  }, 500);
+}
+function viewQuiz() {
+  const Q = S.quiz, q = Q.qs[Q.idx], answered = Object.keys(Q.ans).length;
+  const left = Math.max(0, Q.end - Date.now()), tTxt = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`;
+  return `<div class="quiz"><div class="card">
+    <div class="qhead"><span>السؤال ${Q.idx + 1} من ${Q.qs.length} · ${ABILITIES[q.a].short}</span><span>⏱ <span class="timer ${left < 120000 ? 'low' : ''}" id="timer">${tTxt}</span></span></div>
+    ${bar(answered / Q.qs.length * 100)}
+    <div class="qtext">${esc(q.q)}</div>
+    ${q.opts.map(o => `<button class="opt ${Q.ans[q.id] === o ? 'sel' : ''}" data-act="answer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
+    <div class="dots">${Q.qs.map((x, i) => `<button class="dot ${Q.ans[x.id] ? 'done' : ''} ${i === Q.idx ? 'cur' : ''}" data-act="goto" data-v="${i}">${i + 1}</button>`).join('')}</div>
+    <div class="row"><button class="btn ghost" data-act="prevQ" ${Q.idx === 0 ? 'disabled' : ''}>السابق</button><span class="sp"></span>
+      ${Q.idx < Q.qs.length - 1 ? `<button class="btn" data-act="nextQ">التالي</button>` : ''}
+      <button class="btn ${answered === Q.qs.length ? '' : 'sec'}" data-act="finishQuiz">تسليم (${answered}/${Q.qs.length})</button></div>
+  </div></div>`;
+}
+async function finishQuiz(auto) {
+  const Q = S.quiz; if (!Q) return;
+  const left = Q.qs.length - Object.keys(Q.ans).length;
+  if (!auto && left && !confirmInline(left)) return;
+  clearInterval(timerId);
+  const answers = {}; Q.qs.forEach(q => { answers[q.id] = Q.ans[q.id] === q.o[0]; });
+  const { scores, total } = scoreTest(Q.stage, answers);
+  await db.put('results', { studentId: S.user.id, stage: Q.stage, date: new Date().toISOString().slice(0, 10), answers, scores, total, durationSec: Math.round((Date.now() - Q.start) / 1000) });
+  S.quiz = null; S.tab = 'result'; await loadAll(); render();
+  toast(auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار');
+}
+// تأكيد دون نوافذ المتصفح المنبثقة
+function confirmInline(left) {
+  if (S.quiz.confirmed) return true;
+  S.quiz.confirmed = true; toast(`بقي ${left} سؤالًا دون إجابة. اضغط «تسليم» مرة أخرى للتأكيد.`); return false;
+}
+
+// ---------------- ولي الأمر ----------------
+function viewParent() {
+  const p = prof(S.user.id);
+  const t = tabs([['report', 'تقرير ابني'], ['nominate', 'ملاحظاتي عن ابني'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
+  if (S.tab === 'report') return t + ann + `<div class="card">${profileHTML(p, false)}</div>
+    <div class="card no-print"><h3>هل سجّل ابنك في مقياس موهبة؟</h3><div class="row">
+      <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0"><input type="checkbox" id="pReg" style="width:auto" ${p.mawhiba?.registered ? 'checked' : ''}> نعم، سجّل</label>
+      <input id="pScore" type="number" min="1000" max="2000" placeholder="درجته في المقياس (بعد ظهورها)" value="${esc(p.mawhiba?.score ?? '')}" style="max-width:280px">
+      <button class="btn sm" data-act="saveMawhibaStatus">حفظ</button></div></div>`;
+  if (S.tab === 'nominate') {
+    const mine = p.nominations.find(n => n.by === 'parent');
+    if (mine && !S.form.pTraits) S.form.pTraits = Object.fromEntries(mine.ratings.map((v, i) => [i, v]));
+    return t + `<h1>ملاحظاتي عن ابني</h1><p class="sub">أنت أكثر من يعرف ابنك. قيّم سلوكه في البيت، فملاحظتك جزء من مؤشر الموهبة.</p>
+      <div class="card">${traitsForm(PARENT_TRAITS, 'pTraits')}
+      <div class="field" style="margin-top:12px"><label>اهتمامات ابنك أو مواقف لافتة (اختياري)</label><textarea id="nomNote" rows="2">${esc(mine?.note || '')}</textarea></div>
+      <button class="btn" data-act="submitParentNom">${mine ? 'تحديث ملاحظاتي' : 'إرسال'}</button></div>`;
+  }
+  if (S.tab === 'guide') return t + viewMawhiba(p);
+  return t + `<h1>دليل ولي الأمر</h1>${PARENT_GUIDE.map((g, i) => `<details ${i === 0 ? 'open' : ''}><summary>${g.t}</summary><p>${g.d}</p></details>`).join('')}`;
+}
+
+// ---------------- العرض الرئيسي ----------------
+function render() {
+  header();
+  if (S.form.publicGuide && !S.role) { app.innerHTML = `<button class="btn ghost sm no-print" data-act="backHome" style="margin-bottom:12px">→ رجوع</button>` + viewMawhiba(); return; }
+  if (!S.role) { app.innerHTML = viewLogin(); $('#loginForm')?.addEventListener('submit', doLogin); return; }
+  if ((S.role === 'parent' || S.role === 'student') && !prof(S.user.id)) { logout(); return; }
+  app.innerHTML = { coordinator: viewCoordinator, teacher: viewTeacher, student: viewStudent, parent: viewParent }[S.role]();
+}
+function logout() { S.role = null; S.user = null; S.quiz = null; S.form = {}; clearInterval(timerId); session(null); render(); }
+
+// ---------------- الأحداث ----------------
+const A = {
+  closeModal, print: () => window.print(),
+  tab: el => { S.tab = el.dataset.v; render(); },
+  pickRole: el => { S.form.loginRole = el.dataset.v; render(); setTimeout(() => $('#loginForm input')?.focus(), 0); },
+  publicGuide: () => { S.form.publicGuide = true; render(); },
+  backHome: () => { S.form.publicGuide = false; render(); },
+  openStudent: el => modal(profileHTML(prof(el.dataset.id), S.role === 'coordinator')),
+  addStudent: () => studentForm(),
+  editStudent: el => studentForm(S.students.find(s => s.id === el.dataset.id)),
+  delStudent: async el => {
+    if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'اضغط مرة أخرى للتأكيد'; return; }
+    const id = el.dataset.id;
+    await db.del('students', id);
+    for (const r of S.results.filter(x => x.studentId === id)) await db.del('results', r.id);
+    for (const n of S.nominations.filter(x => x.studentId === id)) await db.del('nominations', n.id);
+    closeModal(); await loadAll(); render(); toast('تم حذف الطالب');
+  },
+  resetTest: async el => {
+    for (const r of S.results.filter(x => x.studentId === el.dataset.id)) await db.del('results', r.id);
+    closeModal(); await loadAll(); render(); toast('يمكن للطالب الآن إعادة الاختبار');
+  },
+  importCsv: importDialog, doImport, exportCsv, cards: loginCards,
+  aStage: el => { S.form.aStage = el.dataset.v; render(); },
+  delNom: async el => { await db.del('nominations', el.dataset.id); await loadAll(); render(); },
+  saveSettings: async () => {
+    S.settings = { ...S.settings, regOpen: $('#sOpen').value, regClose: $('#sClose').value, announcement: $('#sAnn').value.trim() };
+    await db.saveSettings(S.settings); toast('تم حفظ الإعدادات');
+  },
+  backup: async () => download('نسخة-احتياطية-كشاف.json', JSON.stringify(await db.exportAll(), null, 1), 'application/json'),
+  restore: () => $('#restoreFile').click(),
+  loadDemo: async () => { const d = demoData(); await db.putMany('students', d.students); await db.putMany('results', d.results); await db.putMany('nominations', d.nominations); await loadAll(); render(); toast('تم تحميل البيانات التجريبية'); },
+  clearAll: async el => {
+    if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'متأكد؟ اضغط مرة أخرى'; return; }
+    await db.clearAll(); await loadAll(); render(); toast('تم حذف كل البيانات');
+  },
+  rate: el => { const k = el.dataset.k; S.form[k] = S.form[k] || {}; S.form[k][el.dataset.i] = Number(el.dataset.v); el.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); },
+  submitTeacherNom: () => submitNomination('teacher', S.form.tStudent, TEACHER_TRAITS, 'tTraits', 'أ. ' + S.user.name),
+  submitParentNom: () => submitNomination('parent', S.user.id, PARENT_TRAITS, 'pTraits', 'ولي الأمر'),
+  nominateThis: el => { S.form.tStudent = el.dataset.id; S.form.tStage = ''; S.tab = 'nominate'; render(); },
+  saveMawhibaStatus: async () => {
+    const st = S.students.find(s => s.id === S.user.id);
+    st.mawhiba = { registered: $('#pReg').checked, score: $('#pScore').value ? Number($('#pScore').value) : null };
+    await db.put('students', st); await loadAll(); toast('تم الحفظ');
+  },
+  startQuiz,
+  answer: el => { const q = S.quiz.qs[S.quiz.idx]; S.quiz.ans[q.id] = el.dataset.v; S.quiz.confirmed = false; if (S.quiz.idx < S.quiz.qs.length - 1) S.quiz.idx++; render(); },
+  goto: el => { S.quiz.idx = Number(el.dataset.v); render(); },
+  nextQ: () => { S.quiz.idx++; render(); }, prevQ: () => { S.quiz.idx--; render(); },
+  finishQuiz: () => finishQuiz(false),
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  if (el.tagName === 'A') e.preventDefault();
+  A[el.dataset.act]?.(el);
+});
+document.addEventListener('submit', e => { if (e.target.id === 'stForm') saveStudent(e); });
+document.addEventListener('input', e => {
+  const id = e.target.id;
+  if (id === 'fQ') { S.form.fQ = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#fQ'); n.focus(); n.setSelectionRange(pos, pos); }
+});
+document.addEventListener('change', async e => {
+  const id = e.target.id, v = e.target.value;
+  if (['fStage', 'fCat', 'fSort', 'tStage', 'tStudent'].includes(id)) { S.form[id] = v; render(); }
+  if (id === 'eStage') { S.form.eStage = v; S.form.eGrade = ''; render(); }
+  if (id === 'eGrade') { S.form.eGrade = v; $('#eRes').innerHTML = eligibilityResult(S.form.eStage || prof(S.user?.id)?.stage, v); }
+  if (id === 'stStage') $('#stGrade').innerHTML = STAGES[v].grades.map(g => `<option>${g}</option>`).join('');
+  if (id === 'restoreFile' && e.target.files[0]) {
+    try { await db.importAll(JSON.parse(await e.target.files[0].text())); await loadAll(); render(); toast('تمت الاستعادة'); } catch (err) { toast('الملف غير صالح'); }
+  }
+});
+$('#logout').addEventListener('click', logout);
+
+// ---------------- التشغيل ----------------
+(async function boot() {
+  await initDB();
+  if (db.mode === 'local' && await db.isEmpty()) { const d = demoData(); await db.putMany('students', d.students); await db.putMany('results', d.results); await db.putMany('nominations', d.nominations); }
+  await loadAll();
+  const s = session(); if (s) { S.role = s.role; S.user = s.user; }
+  render();
+})();

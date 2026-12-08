@@ -1,0 +1,144 @@
+// ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS } from './data.js';
+
+export const AB_KEYS = Object.keys(ABILITIES);
+
+// تصحيح إجابات اختبار: answers = { qid: true/false }
+export function scoreTest(stage, answers) {
+  const scores = {};
+  AB_KEYS.forEach(a => {
+    const qs = BANK[stage].filter(q => q.a === a);
+    const ok = qs.filter(q => answers[q.id]).length;
+    scores[a] = Math.round(ok / qs.length * 100);
+  });
+  const total = Math.round(Object.values(answers).filter(Boolean).length / BANK[stage].length * 100);
+  return { scores, total };
+}
+
+// رتبة مئينية للقيمة داخل مجموعة قيم
+export function percentileRank(value, values) {
+  if (!values.length) return null;
+  const below = values.filter(v => v < value).length;
+  const equal = values.filter(v => v === value).length;
+  return Math.round((below + 0.5 * equal) / values.length * 100);
+}
+
+export const latestResult = (results, studentId) =>
+  results.filter(r => r.studentId === studentId).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0] || null;
+
+// يبني صورة كاملة لكل طالب: آخر نتيجة، مئين، ترشيحات، مؤشر الموهبة، التصنيف، التنبيهات
+export function buildProfiles(students, results, nominations) {
+  const latest = {};
+  students.forEach(s => { latest[s.id] = latestResult(results, s.id); });
+  const byStage = {};
+  students.forEach(s => {
+    const r = latest[s.id];
+    if (!r) return;
+    if (!byStage[s.stage]) byStage[s.stage] = { total: [], ...Object.fromEntries(AB_KEYS.map(a => [a, []])) };
+    byStage[s.stage].total.push(r.total);
+    AB_KEYS.forEach(a => byStage[s.stage][a].push(r.scores[a]));
+  });
+
+  return students.map(s => {
+    const r = latest[s.id];
+    const pool = byStage[s.stage];
+    const pct = r ? percentileRank(r.total, pool.total) : null;
+    const abPct = r ? Object.fromEntries(AB_KEYS.map(a => [a, percentileRank(r.scores[a], pool[a])])) : null;
+    const noms = nominations.filter(n => n.studentId === s.id);
+    const tN = noms.filter(n => n.by === 'teacher');
+    const pN = noms.filter(n => n.by === 'parent');
+    const avg = arr => arr.length ? Math.round(arr.reduce((x, n) => x + n.score, 0) / arr.length) : null;
+    const teacherScore = avg(tN), parentScore = avg(pN);
+
+    // مؤشر الموهبة المركب: الاختبار 60% + المعلم 25% + ولي الأمر 15% (يُعاد توزيع الأوزان عند غياب مصدر)
+    // لا يُحسب المؤشر دون اختبار؛ الترشيحات وحدها تجعل الطالب «بانتظار الاختبار»
+    const parts = [[pct, 0.6], [teacherScore, 0.25], [parentScore, 0.15]].filter(p => p[0] !== null);
+    const wsum = parts.reduce((x, p) => x + p[1], 0);
+    const index = pct !== null ? Math.round(parts.reduce((x, p) => x + p[0] * p[1], 0) / wsum) : null;
+
+    let category = 'none';
+    if (index !== null) category = index >= 85 ? 'strong' : index >= 70 ? 'promising' : 'regular';
+    else if (noms.length) category = 'pending';
+
+    const flags = [];
+    if (pct !== null && pct >= 85 && s.academicAvg && s.academicAvg < 85) flags.push({ k: 'hidden', t: 'موهوب خفي: قدراته عالية ومعدله الدراسي متوسط' });
+    if (pct !== null && pct >= 90 && !tN.length) flags.push({ k: 'unnoticed', t: 'أداؤه مرتفع ولم يرشحه أي معلم' });
+    if (pct !== null && pct >= 80 && MAWHIBA.supportedGrades.some(g => g.stage === s.stage && g.grade === s.grade)) flags.push({ k: 'supported', t: 'صفه من صفوف الترشيح المدعوم في موهبة' });
+    if (abPct) { const top = AB_KEYS.filter(a => abPct[a] >= 90); if (top.length) flags.push({ k: 'ability', t: 'متميز في: ' + top.map(a => ABILITIES[a].short).join('، ') }); }
+
+    return { ...s, result: r, pct, abPct, teacherScore, parentScore, nominations: noms, index, category, flags, testedCount: results.filter(x => x.studentId === s.id).length };
+  });
+}
+
+export const CATEGORY = {
+  strong: { t: 'مرشح قوي', cls: 'b-strong' },
+  promising: { t: 'واعد – متابعة', cls: 'b-prom' },
+  regular: { t: 'عادي', cls: 'b-reg' },
+  pending: { t: 'مرشَّح – بانتظار الاختبار', cls: 'b-prom' },
+  none: { t: 'لم يُقيَّم', cls: 'b-none' },
+};
+
+// تحليل الأسئلة: معامل الصعوبة (نسبة الإجابة الصحيحة) ومعامل التمييز (الفئة العليا 27% − الدنيا 27%)
+export function itemAnalysis(stage, results) {
+  const rs = results.filter(r => r.stage === stage);
+  if (rs.length < 4) return { n: rs.length, items: [] };
+  const sorted = [...rs].sort((a, b) => b.total - a.total);
+  const k = Math.max(1, Math.round(rs.length * 0.27));
+  const upper = sorted.slice(0, k), lower = sorted.slice(-k);
+  const p = (grp, id) => grp.filter(r => r.answers[id]).length / grp.length;
+  const items = BANK[stage].map(q => {
+    const diff = p(rs, q.id), disc = p(upper, q.id) - p(lower, q.id);
+    let note = 'جيد';
+    if (disc < 0.2) note = 'ضعيف التمييز – يُراجع';
+    else if (diff > 0.9) note = 'سهل جدًا';
+    else if (diff < 0.15) note = 'صعب جدًا';
+    else if (disc >= 0.4) note = 'ممتاز في التمييز';
+    return { ...q, diff: Math.round(diff * 100), disc: Math.round(disc * 100) / 100, note };
+  });
+  return { n: rs.length, items };
+}
+
+export function traitScore(ratings) { // ratings: قيم 1–4
+  return Math.round((ratings.reduce((a, b) => a + b, 0) - ratings.length) / (ratings.length * 3) * 100);
+}
+
+// ============ بيانات تجريبية ============
+function rng(seed) { let s = seed; return () => (s = (s * 9301 + 49297) % 233280) / 233280; }
+const NAMES = ['عبدالله', 'محمد', 'فيصل', 'سلطان', 'خالد', 'عمر', 'يوسف', 'إبراهيم', 'سعود', 'تركي', 'نواف', 'عبدالرحمن', 'ريان', 'مازن', 'زياد', 'حمد', 'بدر', 'أنس', 'راكان', 'هشام', 'ماجد', 'سلمان', 'ياسر', 'عبدالعزيز', 'وليد', 'معاذ', 'إياد', 'طلال', 'فارس', 'نايف'];
+const FAMS = ['الشهري', 'القحطاني', 'الدوسري', 'الغامدي', 'العتيبي', 'الزهراني', 'المطيري', 'الحربي', 'الشمري', 'السبيعي', 'الهاجري', 'العمري'];
+
+export function makeCode(existing) {
+  let c; do { c = 'M' + Math.floor(1000 + Math.random() * 9000); } while (existing.has(c)); existing.add(c); return c;
+}
+export const makePin = () => String(Math.floor(1000 + Math.random() * 9000));
+
+export function demoData() {
+  const R = rng(7), codes = new Set();
+  const plan = [['primary', ['الثالث', 'الرابع', 'الخامس', 'السادس']], ['middle', ['الأول', 'الثاني', 'الثالث']], ['secondary', ['الأول', 'الثاني', 'الثالث']]];
+  const students = [], results = [], nominations = [];
+  let n = 0;
+  plan.forEach(([stage, grades]) => {
+    for (let i = 0; i < 12; i++) {
+      const grade = grades[i % grades.length];
+      const id = 'demo' + (++n);
+      const ability = R();
+      const academicAvg = Math.round(Math.min(100, 70 + R() * 28 + (ability > 0.85 && R() > 0.5 ? -15 : 0)));
+      students.push({ id, name: `${NAMES[(n * 7) % NAMES.length]} ${NAMES[(n * 3 + 5) % NAMES.length]} ${FAMS[n % FAMS.length]}`, stage, grade, section: String(1 + (i % 2)), code: makeCode(codes), pin: '1234', academicAvg, mawhiba: { registered: ability > 0.75, score: null } });
+      if (R() < 0.85) {
+        const answers = {};
+        BANK[stage].forEach(q => { const prob = 0.25 + ability * 0.7 - (q.d - 2) * 0.15; answers[q.id] = R() < prob; });
+        const { scores, total } = scoreTest(stage, answers);
+        results.push({ id: 'r' + id, studentId: id, stage, date: '2026-11-' + String(10 + (n % 18)).padStart(2, '0'), answers, scores, total, durationSec: Math.round(500 + R() * 700) });
+      }
+      if (ability > 0.55 && R() < 0.6) {
+        const ratings = TEACHER_TRAITS.map(() => Math.max(1, Math.min(4, Math.round(1 + ability * 3 + (R() - 0.5)))));
+        nominations.push({ id: 'nt' + id, studentId: id, by: 'teacher', byName: 'أ. سعيد العمري', ratings, score: traitScore(ratings), note: '', date: '2026-11-20' });
+      }
+      if (R() < 0.35) {
+        const ratings = PARENT_TRAITS.map(() => Math.max(1, Math.min(4, Math.round(1.5 + ability * 2.5 + (R() - 0.5)))));
+        nominations.push({ id: 'np' + id, studentId: id, by: 'parent', byName: 'ولي الأمر', ratings, score: traitScore(ratings), note: '', date: '2026-11-22' });
+      }
+    }
+  });
+  return { students, results, nominations };
+}
