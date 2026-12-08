@@ -20,3 +20,9 @@ export const SITE = {
 
 // كلمات مرور الوضع التجريبي فقط (في وضع Firebase يدخل المنسق والمعلمون بحساب Google)
 export const DEMO_PASSWORDS = { coordinator: '1234', teacher: '1111' };
+
+export const FB_VERSION = '12.19.0';
+// مفتاح reCAPTCHA Enterprise العلني (لـ App Check)
+export const RECAPTCHA_SITE_KEY = '6LdusUIuAAAAACWLudWae_J6Bgtl15oIAuxEn7D_';
+// نماذج Gemini للمساعد الذكي بالترتيب (يُجرّب التالي إن تعذّر الأول)
+export const AI_MODELS = ['gemini-4-hydrogen', 'gemini-2.5-flash'];

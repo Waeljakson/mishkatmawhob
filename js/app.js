@@ -1,8 +1,9 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS } from './config.js?v=3';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=3';
-import { db, initDB, uid } from './db.js?v=3';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn } from './analytics.js?v=3';
+import { SITE, DEMO_PASSWORDS } from './config.js?v=4';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=4';
+import { db, initDB, uid } from './db.js?v=4';
+import { createAssistant } from './assistant.js?v=4';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn } from './analytics.js?v=4';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -726,8 +727,11 @@ async function importData(d) {
   for (const r of arr(d.results)) await db.addResult(r);
   for (const n of arr(d.nominations)) await db.putNomination(n);
 }
+let assistant = null;
+const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 (async function boot() {
   await initDB();
+  assistant = createAssistant({ db, getContext: () => ({ role: S.role || 'guest', screen: screenName() }) });
   if (db.mode === 'local') {
     const all = await db.loadAll();
     if (!all.students.length) { await importData(demoData()); S.role = 'coordinator'; await loadAll(); S.role = null; } // نشر تقارير البيانات التجريبية

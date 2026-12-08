@@ -7,7 +7,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS } from './config.js?v=3';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=4';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -68,11 +68,16 @@ const local = {
 
 // ---------------- Firebase ----------------
 async function makeFirebase() {
-  const v = '10.12.2', base = `https://www.gstatic.com/firebasejs/${v}`;
+  const v = FB_VERSION, base = `https://www.gstatic.com/firebasejs/${v}`;
   const { initializeApp } = await import(`${base}/firebase-app.js`);
   const F = await import(`${base}/firebase-firestore.js`);
   const A = await import(`${base}/firebase-auth.js`);
   const app = initializeApp(FIREBASE_CONFIG);
+  // App Check (reCAPTCHA Enterprise): يحمي المساعد الذكي من الاستخدام خارج موقعنا
+  try {
+    const AC = await import(`${base}/firebase-app-check.js`);
+    AC.initializeAppCheck(app, { provider: new AC.ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  } catch (e) { console.warn('App Check', e); }
   const fs = F.getFirestore(app), auth = A.getAuth(app);
   await new Promise(res => { const u = A.onAuthStateChanged(auth, () => { u(); res(); }); });
   const doc = (...p) => F.doc(fs, ...p);
@@ -96,7 +101,7 @@ async function makeFirebase() {
   }
 
   return {
-    mode: 'firebase',
+    mode: 'firebase', app, fbBase: base,
     async staffLogin(role) {
       await A.signInWithPopup(auth, new A.GoogleAuthProvider());
       const r = await roleOf();
