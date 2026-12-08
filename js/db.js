@@ -7,7 +7,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=16';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=17';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {

@@ -1,11 +1,11 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=16';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=16';
-import { db, initDB, uid } from './db.js?v=16';
-import { createAssistant } from './assistant.js?v=16';
-import { createQBank } from './qbank.js?v=16';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=16';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=16';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=17';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=17';
+import { db, initDB, uid } from './db.js?v=17';
+import { createAssistant } from './assistant.js?v=17';
+import { createQBank } from './qbank.js?v=17';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=17';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=17';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -296,7 +296,9 @@ function viewMawhiba(child) {
       <div id="eRes">${eligibilityResult(st, gr)}</div>
     </div>
   </div>
-  <div class="card"><h3>📝 خطوات التسجيل</h3><ol class="steps">${MAWHIBA.steps.map(s => `<li><b>${s.t}</b><p>${s.d}</p></li>`).join('')}</ol>
+  <div class="card"><h3>📝 خطوات التسجيل في مقياس موهبة</h3>
+    <p style="margin-top:0">${MAWHIBA.intro}${S.settings.regClose ? ` <b style="color:var(--r)">آخر موعد للتسجيل: ${new Date(S.settings.regClose + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' })}.</b>` : ''}</p>
+    <ol class="steps">${MAWHIBA.steps.map(s => `<li><b>${s.t}</b><p>${s.d}</p></li>`).join('')}</ol>
     <div class="row">${MAWHIBA.links.map(l => `<a class="btn sec sm" href="${l.u}" target="_blank" rel="noopener">${l.t} ↗</a>`).join('')}</div></div>
   <div class="grid g2">
     <div class="card"><h3>📊 ماذا يقيس المقياس؟</h3>${MAWHIBA.axes.map((a, i) => `<div class="note"><span style="color:${Object.values(ABILITIES)[i].color};font-weight:800">●</span><span>${a}</span></div>`).join('')}
@@ -304,7 +306,8 @@ function viewMawhiba(child) {
     <div class="card"><h3>⚠️ تنبيهات مهمة</h3>${MAWHIBA.notes.map(n => `<div class="note"><span>•</span><span>${n}</span></div>`).join('')}</div>
   </div>
   <div class="card"><h3>🏅 برامج من موهبة لا تتطلب المقياس</h3><div class="row">${MAWHIBA.noTestPrograms.map(p => `<span class="badge b-reg" style="font-size:14px;padding:6px 14px">${p}</span>`).join('')}</div></div>
-  <p class="muted" style="font-size:12.5px">المصدر: وثائق سياسات الترشيح والقبول في البرنامج الوطني للكشف عن الموهوبين المنشورة على موقع موهبة. التفاصيل قد تتغير سنويًا، فالمرجع النهائي هو الموقع الرسمي.</p>`;
+  <p class="center" style="font-weight:800;color:var(--em2);margin:6px 0">${MAWHIBA.signature}</p>
+  <p class="muted center" style="font-size:12.5px">التفاصيل قد تتغير سنويًا، والمرجع النهائي هو موقع موهبة ومنصة سديد.</p>`;
 }
 
 // ---------------- ملف الطالب (تقرير) ----------------
