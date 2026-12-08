@@ -1,10 +1,11 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=14';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=14';
-import { db, initDB, uid } from './db.js?v=14';
-import { createAssistant } from './assistant.js?v=14';
-import { createQBank } from './qbank.js?v=14';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=14';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=15';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=15';
+import { db, initDB, uid } from './db.js?v=15';
+import { createAssistant } from './assistant.js?v=15';
+import { createQBank } from './qbank.js?v=15';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=15';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=15';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -118,7 +119,7 @@ function header() {
   }
   const roleT = { coordinator: 'منسق الموهوبين', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' }[S.role];
   const name = S.role === 'teacher' ? S.user.name : (S.role === 'parent' || S.role === 'student') ? prof(S.user.id)?.name : '';
-  $('#who').innerHTML = S.role ? `${roleT}${name ? ' — ' + esc(name) : ''}<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'} · إ${APP_VERSION}</span>` : `<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>`;
+  $('#who').innerHTML = S.role ? `${roleT}${name ? ' — ' + esc(name) : ''}<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'} · إصدار ${APP_VERSION}</span>` : `<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>`;
   $('#logout').classList.toggle('hidden', !S.role);
 }
 function tabs(list) {
@@ -381,7 +382,8 @@ function coordStudents() {
   P = [...P].sort((a, b) => sortKey === 'name' ? a.name.localeCompare(b.name, 'ar') : (b[sortKey] ?? -1) - (a[sortKey] ?? -1));
   return `
   <div class="row"><div><h1>الطلاب</h1><p class="sub">${S.profiles.length} طالبًا — اضغط على الاسم لفتح الملف الكامل.</p></div><span class="sp"></span>
-    <button class="btn" data-act="addStudent">+ إضافة طالب</button><button class="btn sec" data-act="importCsv">استيراد من Excel</button>
+    <button class="btn gold" data-act="noorUpload">📥 رفع ملف الطلاب (نور)</button><button class="btn sec" data-act="addStudent">+ إضافة طالب</button><button class="btn ghost" data-act="importCsv">لصق من Excel</button>
+    <input type="file" id="noorFile" accept=".xls,.xlsx" class="hidden">
     <button class="btn ghost" data-act="exportCsv">تصدير</button><button class="btn ghost" data-act="cards">بطاقات الدخول</button></div>
   <div class="card row">
     <input id="fQ" placeholder="بحث بالاسم أو الرمز" value="${esc(f.fQ || '')}" style="flex:2;min-width:180px">
@@ -464,6 +466,7 @@ function studentForm(p = {}) {
     <div class="field"><label>الشعبة</label><input name="section" value="${esc(p.section || '')}"></div></div>
     <div class="grid g3"><div class="field"><label>المعدل الدراسي</label><input name="academicAvg" type="number" min="0" max="100" value="${esc(p.academicAvg ?? '')}"></div>
     <div class="field"><label>الرقم السري للدخول</label><input name="pin" value="${esc(p.pin || makePin())}"></div>
+    <div class="field"><label>جوال ولي الأمر</label><input name="phone" style="direction:ltr;text-align:right" value="${esc(p.phone || '')}"></div>
     <div class="field"><label>درجة مقياس موهبة</label><input name="mscore" type="number" min="1000" max="2000" value="${esc(p.mawhiba?.score ?? '')}"></div></div>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" name="mreg" style="width:auto" ${p.mawhiba?.registered ? 'checked' : ''}> مسجّل في مقياس موهبة</label>
     <div class="row" style="margin-top:14px"><button class="btn">حفظ</button><button type="button" class="btn ghost" data-act="closeModal">إلغاء</button></div></form>`);
@@ -473,12 +476,49 @@ async function saveStudent(e) {
   const f = new FormData(e.target), id = e.target.dataset.id;
   const old = S.students.find(s => s.id === id) || {};
   const obj = { ...old, id: id || undefined, name: f.get('name').trim(), stage: f.get('stage'), grade: f.get('grade'), section: f.get('section').trim(),
-    academicAvg: f.get('academicAvg') ? Number(f.get('academicAvg')) : null, pin: f.get('pin').trim() || makePin(),
+    phone: (f.get('phone') || '').replace(/\D/g, ''), academicAvg: f.get('academicAvg') ? Number(f.get('academicAvg')) : null, pin: f.get('pin').trim() || makePin(),
     mawhiba: { registered: !!f.get('mreg'), score: f.get('mscore') ? Number(f.get('mscore')) : null } };
   if (!/^\d{6}$/.test(obj.pin)) return toast('الرقم السري يجب أن يكون 6 أرقام');
   if (!obj.code) obj.code = makeCode(new Set(S.students.map(s => s.code)));
   if (!obj.id) delete obj.id;
   await db.putStudents([obj]); closeModal(); await loadAll(); render(); toast('تم الحفظ');
+}
+let noorPending = null;
+async function noorPreview(file) {
+  toast('جارٍ قراءة الملف…');
+  let r;
+  try { r = await parseNoorFile(file); } catch (e) { console.error(e); return toast('تعذرت قراءة الملف: ' + (e.message || e)); }
+  if (!r.students.length) return toast('لم أجد طلابًا في الملف. تأكد أنه ملف الطلاب المصدَّر من نور.');
+  const byRef = {}; S.students.forEach(s => { if (s.ref) byRef[s.ref] = s; });
+  const fresh = r.students.filter(s => !s.ref || !byRef[s.ref]);
+  const existing = r.students.filter(s => s.ref && byRef[s.ref]);
+  const changed = existing.filter(s => { const o = byRef[s.ref]; return o.stage !== s.stage || o.grade !== s.grade || String(o.section) !== String(s.section) || (s.phone && o.phone !== s.phone) || o.name !== s.name; });
+  const fileStages = new Set(r.students.map(s => s.stage)), fileRefs = new Set(r.students.map(s => s.ref));
+  const missing = S.students.filter(s => fileStages.has(s.stage) && s.ref && !fileRefs.has(s.ref));
+  noorPending = { r, fresh, changed, byRef };
+  modal(`<h2>📥 استيراد ملف الطلاب</h2>
+    <p><b>${esc(r.schoolName || 'المدرسة')}</b> — ${r.total} طالبًا في الملف</p>
+    <div class="tbl" style="margin-bottom:12px"><table><tr><th>المرحلة والصف</th><th>عدد الطلاب</th><th>الفصول</th></tr>
+    ${noorSummary(r.students).map(x => `<tr><td>${esc(x.k)}</td><td><b>${x.n}</b></td><td>${esc(x.sec)}</td></tr>`).join('')}</table></div>
+    <div class="grid g3" style="margin-bottom:12px">
+      <div class="kpi g"><div class="v">${fresh.length}</div><div class="l">طالب جديد (سيُنشأ له رمز ورقم سري)</div></div>
+      <div class="kpi b"><div class="v">${changed.length}</div><div class="l">موجود تغيّرت بياناته (الصف/الفصل/الجوال)</div></div>
+      <div class="kpi"><div class="v">${existing.length - changed.length}</div><div class="l">موجود دون تغيير</div></div>
+    </div>
+    ${r.bad.length ? `<div class="elig no">${r.bad.length} صفًّا لم أتعرف على «رقم الصف» فيها، ولن تُستورد: ${r.bad.slice(0, 5).map(b => esc(b.name + ' (' + b.gradeCode + ')')).join('، ')}</div>` : ''}
+    ${missing.length ? `<div class="hint">${missing.length} طالبًا في المنصة من هذه المرحلة غير موجودين في الملف (ربما انتقلوا). لن يُحذف أحد تلقائيًا؛ يمكنك حذفهم يدويًا من ملف كل طالب.</div>` : ''}
+    <p class="muted" style="font-size:12.5px">🔒 لا يُحفظ رقم هوية الطالب في المنصة؛ تُحفظ بصمة مشفّرة منه فقط لمطابقة الطالب عند رفع الملف مرة أخرى، فيحتفظ برمزه ورقمه السري.</p>
+    <div class="row"><button class="btn big" data-act="noorImport" ${fresh.length + changed.length ? '' : 'disabled'}>استيراد ${fresh.length} جديد${changed.length ? ` وتحديث ${changed.length}` : ''}</button><button class="btn ghost" data-act="closeModal">إلغاء</button></div>`);
+}
+async function noorImport(el) {
+  const P = noorPending; if (!P) return;
+  el.disabled = true; el.textContent = 'جارٍ الاستيراد…';
+  const codes = new Set(S.students.map(s => s.code));
+  const out = P.fresh.map(s => ({ name: s.name, stage: s.stage, grade: s.grade, section: s.section, phone: s.phone, ref: s.ref, academicAvg: null, code: makeCode(codes), pin: makePin(), mawhiba: { registered: false, score: null } }));
+  P.changed.forEach(s => { const o = P.byRef[s.ref]; out.push({ ...o, name: s.name, stage: s.stage, grade: s.grade, section: s.section, phone: s.phone || o.phone || '' }); });
+  try { await db.putStudents(out); } catch (e) { console.error(e); el.disabled = false; el.textContent = 'إعادة المحاولة'; return toast('تعذر الحفظ: ' + (e.message || e)); }
+  noorPending = null; closeModal(); await loadAll(); render();
+  toast(`تم: ${P.fresh.length} طالبًا جديدًا${P.changed.length ? ` وتحديث ${P.changed.length}` : ''}. اطبع «بطاقات الدخول» لهم.`);
 }
 function importDialog() {
   modal(`<h2>استيراد الطلاب</h2>
@@ -727,6 +767,7 @@ const A = {
     closeModal(); await loadAll(); render(); toast('يمكن للطالب الآن إعادة الاختبار');
   },
   importCsv: importDialog, doImport, exportCsv, cards: loginCards,
+  noorUpload: () => $('#noorFile').click(), noorImport,
   aLevel: el => { S.form.aLevel = el.dataset.v; render(); },
   delNom: async el => { await db.deleteNomination({ id: el.dataset.id, studentId: el.dataset.sid }); await loadAll(); render(); },
   saveSettings: async () => {
@@ -782,6 +823,7 @@ document.addEventListener('change', async e => {
   if (id === 'eStage') { S.form.eStage = v; S.form.eGrade = ''; render(); }
   if (id === 'eGrade') { S.form.eGrade = v; $('#eRes').innerHTML = eligibilityResult(S.form.eStage || prof(S.user?.id)?.stage, v); }
   if (id === 'stStage') $('#stGrade').innerHTML = STAGES[v].grades.map(g => `<option>${g}</option>`).join('');
+  if (id === 'noorFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; noorPreview(f); }
   if (id === 'restoreFile' && e.target.files[0]) {
     try { const d = JSON.parse(await e.target.files[0].text()); await importData(d); if (d.settings) await db.saveSettings(d.settings); await loadAll(); render(); toast('تمت الاستعادة'); } catch (err) { console.error(err); toast('الملف غير صالح'); }
   }
