@@ -1,11 +1,11 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=15';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=15';
-import { db, initDB, uid } from './db.js?v=15';
-import { createAssistant } from './assistant.js?v=15';
-import { createQBank } from './qbank.js?v=15';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=15';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=15';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=16';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=16';
+import { db, initDB, uid } from './db.js?v=16';
+import { createAssistant } from './assistant.js?v=16';
+import { createQBank } from './qbank.js?v=16';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=16';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=16';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -122,9 +122,32 @@ function header() {
   $('#who').innerHTML = S.role ? `${roleT}${name ? ' — ' + esc(name) : ''}<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'} · إصدار ${APP_VERSION}</span>` : `<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>`;
   $('#logout').classList.toggle('hidden', !S.role);
 }
+function pageHero() {
+  const p = (S.role === 'parent' || S.role === 'student') ? prof(S.user.id) : null;
+  const first = n => esc(String(n || '').split(' ')[0]);
+  const hr = new Date().getHours(), greet = hr < 12 ? 'صباح الخير' : 'مساء الخير';
+  let title = '', sub = '', chips = [];
+  if (S.role === 'coordinator') {
+    const P = S.profiles;
+    title = `${greet}، منسق الموهوبين`; sub = 'لوحة اكتشاف ورعاية الموهوبين في المجمع';
+    chips = [['👥', P.length, 'طالب'], ['🧠', P.filter(x => x.result).length, 'أدّوا الاختبار'], ['⭐', P.filter(x => x.category === 'strong').length, 'مرشح قوي'], ['🗂️', (S.questions || []).filter(q => q.status === 'active').length || Object.values(getBank()).reduce((x, l) => x + l.length, 0), 'سؤال معتمد']];
+  } else if (S.role === 'teacher') {
+    title = `${greet}، أ. ${first(S.user.name)}`; sub = 'ملاحظتك في الفصل تكشف مواهب قد لا يكشفها الاختبار';
+    chips = [['📋', S.nominations.filter(n => n.by === 'teacher' && n.byName === 'أ. ' + S.user.name).length, 'ترشيحاتي'], ['🔍', S.profiles.filter(x => x.flags.some(f => f.k === 'unnoticed')).length, 'يستحقون نظرة'], ...(S.user.canReview ? [['🗂️', 'مراجع', 'أسئلة']] : [])];
+  } else if (S.role === 'student' && p) {
+    title = `أهلًا يا ${first(p.name)} 👋`; sub = 'اكتشف قدراتك، وتدرّب، واستعد لمقياس موهبة';
+    chips = [['🎓', stageName(p.stage), 'الصف ' + esc(p.grade)], ['🧭', LEVELS[levelOf(p.stage, p.grade)].name.replace('المستوى ', ''), 'المستوى'], ...(p.result ? [['📊', p.result.total + '%', 'نتيجتي']] : [])];
+  } else if (S.role === 'parent' && p) {
+    const nm = p.name.split(' ').filter(w => w && w !== 'بن'); title = `ولي أمر الطالب ${esc(nm.length > 1 ? nm[0] + ' ' + nm[nm.length - 1] : p.name)}`; sub = 'تابع قدرات ابنك، وتعرّف على طريق التسجيل في موهبة';
+    chips = [['🎓', stageName(p.stage), 'الصف ' + esc(p.grade)], ...(p.index !== null && p.index !== undefined ? [['⭐', p.index, 'مؤشر الموهبة']] : []), ['📝', p.result ? 'أدّى' : 'لم يؤدِّ', 'الاختبار']];
+  }
+  return `<section class="phero no-print"><div class="pb b1"></div><div class="pb b2"></div>
+    <div class="phero-in"><div class="phero-t"><h1>${title}</h1><p>${sub}</p></div>
+    <div class="phero-chips">${chips.map(([ic, v, l]) => `<div class="pchip"><span class="pci">${ic}</span><div><b>${v}</b><small>${l}</small></div></div>`).join('')}</div></div></section>`;
+}
 function tabs(list) {
   if (!list.find(t => t[0] === S.tab)) S.tab = list[0][0];
-  return `<nav class="tabs no-print">${list.map(([k, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
+  return pageHero() + `<nav class="tabs no-print">${list.map(([k, t]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-act="tab" data-v="${k}">${t}</button>`).join('')}</nav>`;
 }
 
 // ---------------- الدخول ----------------
@@ -135,6 +158,7 @@ const ROLES = {
   coordinator: { ic: '⭐', t: 'منسق الموهوبين', d: 'لوحة التحكم والتحليل وإدارة الطلاب والترشيحات.', g: 'linear-gradient(135deg,#c8372d,#e0a526)' },
 };
 function loginModal(r) {
+  S.form.loginRole = r;
   let form = '';
   if (r === 'parent' || r === 'student') form = `
     <div class="field"><label>رمز الطالب</label><input id="lCode" placeholder="مثال: M1234" autocomplete="off" style="direction:ltr;text-align:right"></div>
@@ -546,16 +570,39 @@ function exportCsv() {
   S.profiles.forEach(p => rows.push([p.name, stageName(p.stage), p.grade, p.section, p.code, p.pin, p.academicAvg ?? '', p.result?.total ?? '', p.pct ?? '', p.teacherScore ?? '', p.parentScore ?? '', p.index ?? '', CATEGORY[p.category].t, p.mawhiba?.registered ? 'نعم' : 'لا']));
   download('طلاب-كشاف-الموهوبين.csv', '﻿' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n'), 'text/csv');
 }
-function loginCards() {
-  const P = S.form.fStage ? S.profiles.filter(p => p.stage === S.form.fStage) : S.profiles;
-  modal(`<div class="row no-print"><h2 style="margin:0">بطاقات الدخول (${P.length})</h2><span class="sp"></span><button class="btn" data-act="print">طباعة</button></div>
-  <p class="muted no-print">تُسلَّم لولي الأمر والطالب. استخدم فلتر المرحلة في صفحة الطلاب لطباعة مرحلة واحدة.</p>
-  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px">${P.map(p => `
-    <div style="border:1.5px dashed #9aa8a1;border-radius:12px;padding:12px;break-inside:avoid">
-      <b>${SITE.platformName}</b><div class="muted" style="font-size:12px">${SITE.schoolName}</div>
-      <div style="margin:6px 0">${esc(p.name)}<br><span class="muted">${stageName(p.stage)} — ${esc(p.grade)}</span></div>
-      <div>رمز الطالب: <b style="font-size:17px">${esc(p.code)}</b> &nbsp; الرقم السري: <b style="font-size:17px">${esc(p.pin)}</b></div>
-      <div class="muted" style="font-size:11.5px;margin-top:4px">الرابط: ${esc(location.origin + location.pathname)}</div></div>`).join('')}</div>`);
+let qrLib = null;
+function loadQR() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  return qrLib || (qrLib = new Promise(res => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js'; sc.onload = () => res(window.qrcode); sc.onerror = () => res(null); document.head.appendChild(sc); }));
+}
+const siteURL = () => location.origin + location.pathname;
+function qrSVG(lib, text) {
+  if (!lib) return '';
+  const q = lib(0, 'M'); q.addData(text); q.make();
+  return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true });
+}
+async function loginCards() {
+  const P = (S.form.fStage ? S.profiles.filter(p => p.stage === S.form.fStage) : S.profiles).slice().sort((a, b) => (a.stage + a.grade + a.section + a.name).localeCompare(b.stage + b.grade + b.section + b.name, 'ar'));
+  modal('<div class="empty">جارٍ تجهيز البطاقات…</div>');
+  const lib = await loadQR();
+  modal(`<div class="row no-print"><h2 style="margin:0">🪪 بطاقات الدخول (${P.length})</h2><span class="sp"></span><button class="btn" data-act="print">🖨️ طباعة</button></div>
+  <p class="muted no-print" style="font-size:13.5px">ثماني بطاقات في كل صفحة A4. لطباعة مرحلة واحدة اخترها من فلتر المرحلة في صفحة الطلاب أولًا. يفتح رمز QR المنصة ويكتب رمز الطالب تلقائيًا، فيبقى على ولي الأمر إدخال الرقم السري فقط.</p>
+  <div class="idcards">${P.map(p => `
+    <div class="idc">
+      <div class="idc-top">
+        <img src="assets/logo.png" alt="" class="idc-logo"><div class="idc-t"><b>بطاقة دخول · ${SITE.platformName}</b><span>${SITE.schoolName}</span></div><img src="assets/gifted.png" alt="" class="idc-logo">
+      </div>
+      <div class="idc-body">
+        <div class="idc-info">
+          <div class="idc-name">${esc(p.name)}</div>
+          <div class="idc-chips"><span>${stageName(p.stage)}</span><span>الصف ${esc(p.grade)}</span>${p.section ? `<span>فصل ${esc(p.section)}</span>` : ''}</div>
+          <div class="idc-creds"><div><small>رمز الطالب</small><b>${esc(p.code)}</b></div><div><small>الرقم السري</small><b>${esc(p.pin)}</b></div></div>
+        </div>
+        <div class="idc-qr">${qrSVG(lib, siteURL() + '?c=' + encodeURIComponent(p.code))}<small>امسح للدخول</small></div>
+      </div>
+      <div class="idc-foot"><span dir="ltr">${esc(siteURL().replace(/^https?:\/\//, ''))}</span> — لا تشارك الرقم السري مع أحد</div>
+    </div>`).join('')}</div>`);
+  document.querySelector('#modal .box').classList.add('wide');
 }
 
 // ---------------- قائمة السمات (ترشيح) ----------------
@@ -855,4 +902,10 @@ const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' :
   }
   try { await loadAll(); } catch (e) { console.error(e); S.role = null; session(null); await loadAll(); }
   render();
+  // رمز QR في بطاقة الدخول: يفتح نافذة الدخول ويكتب رمز الطالب تلقائيًا
+  const pc = new URLSearchParams(location.search).get('c');
+  if (pc) {
+    history.replaceState(null, '', location.pathname);
+    if (!S.role) { loginModal('parent'); setTimeout(() => { const i = $('#lCode'); if (i) { i.value = pc; $('#lPin')?.focus(); } }, 120); }
+  }
 })();
