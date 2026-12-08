@@ -1,10 +1,10 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS } from './config.js?v=11';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=11';
-import { db, initDB, uid } from './db.js?v=11';
-import { createAssistant } from './assistant.js?v=11';
-import { createQBank } from './qbank.js?v=11';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=11';
+import { SITE, DEMO_PASSWORDS } from './config.js?v=12';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=12';
+import { db, initDB, uid } from './db.js?v=12';
+import { createAssistant } from './assistant.js?v=12';
+import { createQBank } from './qbank.js?v=12';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=12';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -43,7 +43,12 @@ const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i
 
 async function loadQuestions() {
   try {
-    if (S.role === 'coordinator' || (S.role === 'teacher' && S.user?.canReview)) { S.questions = await db.listQuestions(true); setBank(S.questions.filter(q => q.status === 'active'), S.questions); }
+    if (S.role === 'coordinator' || (S.role === 'teacher' && S.user?.canReview)) {
+      S.questions = await db.listQuestions(true);
+      // أول دخول للمنسق: تُنقل أسئلة البنك الأساسي تلقائيًا إلى قاعدة البيانات وكلها معتمدة
+      if (!S.questions.length && S.role === 'coordinator') { await qb.migrate(); S.questions = await db.listQuestions(true); }
+      setBank(S.questions.filter(q => q.status === 'active'), S.questions);
+    }
     else if (S.role) { S.questions = null; setBank(await db.listQuestions(false)); }
   } catch (e) { console.warn('questions', e); setBank(null); }
 }

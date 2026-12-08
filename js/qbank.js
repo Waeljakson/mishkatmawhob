@@ -1,7 +1,7 @@
 // ===================== بنك الأسئلة: الإدارة والمراجعة =====================
 // المنسق: صلاحيات كاملة. المعلم «مراجع الأسئلة»: يضيف ويقترح تعديلات ويعتمد أو يعيد للتعديل.
 // لا يدخل الاختبارات إلا السؤال «المعتمد».
-import { ABILITIES, LEVELS, BANK } from './data.js?v=11';
+import { ABILITIES, LEVELS, BANK } from './data.js?v=12';
 
 export const QSTATUS = {
   active: { t: 'معتمد', cls: 'b-strong' },
@@ -154,12 +154,11 @@ export function createQBank(h) {
   async function migrate() {
     const at = now(), arr = [];
     Object.entries(BANK).forEach(([level, list]) => list.forEach(q => arr.push({ ...q, level, status: 'active', createdBy: 'البنك الأساسي', updatedAt: at, updatedBy: 'النظام', history: [{ by: 'النظام', at, action: 'استيراد من البنك الأساسي' }] })));
-    h.toast('جارٍ النقل…');
-    await h.db.putQuestions(arr); await h.reload(); h.toast(`تم نقل ${arr.length} سؤالًا`);
+    await h.db.putQuestions(arr);
   }
 
   const actions = {
-    qbMigrate: migrate,
+    qbMigrate: async () => { await migrate(); await h.reload(); h.toast('تم نقل البنك، وكل أسئلته معتمدة'); },
     qbNew: () => h.modal(`<h2>إضافة سؤال جديد</h2>${form(null)}`),
     qbOpen: el => open(el.dataset.id),
     qbEdit: el => { const q = S.questions.find(x => x.id === el.dataset.id); document.querySelector('#qbEditBox').innerHTML = `<div class="card"><h3>تعديل</h3>${form(q, q.draft ? { ...q, ...q.draft } : q)}</div>`; document.querySelector('#qbEditBox').scrollIntoView({ behavior: 'smooth' }); },
@@ -177,5 +176,5 @@ export function createQBank(h) {
     qbFilterReview: () => { S.form.qbStatus = 'review'; h.render(); },
     qbMore: () => { S.form.qbMore = true; h.render(); },
   };
-  return { view, save, actions, canUse, filterIds: ['qbLevel', 'qbAxis', 'qbD', 'qbStatus'] };
+  return { view, save, actions, canUse, migrate, filterIds: ['qbLevel', 'qbAxis', 'qbD', 'qbStatus'] };
 }
