@@ -92,7 +92,7 @@ function histogram(values) {
 // ---------------- الترويسة ----------------
 function header() {
   $('#pName').textContent = SITE.platformName; $('#sName').textContent = SITE.schoolName;
-  if (!$('#logoBox').dataset.done) {
+  if (!$('#logoBox').dataset.done && false) {
   $('#logoBox').dataset.done = '1';
   const img = new Image(); img.className = 'logo'; img.alt = 'الشعار'; img.src = SITE.logo;
   img.onerror = () => { $('#logoBox').innerHTML = '<div class="logo-fb">ك</div>'; };
@@ -109,30 +109,93 @@ function tabs(list) {
 }
 
 // ---------------- الدخول ----------------
-function viewLogin() {
-  const r = S.form.loginRole;
-  const roles = [
-    ['parent', '👨‍👦', 'ولي الأمر', 'تقارير ابنك ودليل موهبة'],
-    ['student', '🎓', 'الطالب', 'الاختبار التجريبي ونتيجتك'],
-    ['teacher', '📋', 'المعلم', 'ترشيح الطلاب المتميزين'],
-    ['coordinator', '⭐', 'منسق الموهوبين', 'لوحة التحكم والتحليل'],
-  ];
+const ROLES = {
+  parent: { ic: '👨‍👩‍👦', t: 'ولي الأمر', d: 'تابع تقرير ابنك وقدراته، وتعرّف على طريقة التسجيل في موهبة.', g: 'linear-gradient(135deg,#f08a24,#f5c13b)' },
+  student: { ic: '🚀', t: 'الطالب', d: 'اكتشف قدراتك في اختبار تجريبي ممتع على محاور مقياس موهبة.', g: 'linear-gradient(135deg,#2b9fd8,#5fd0c5)' },
+  teacher: { ic: '🧭', t: 'المعلم', d: 'رشّح طلابك المتميزين بقائمة سمات علمية، وتابع التنبيهات.', g: 'linear-gradient(135deg,#6cb33f,#1f7a4d)' },
+  coordinator: { ic: '⭐', t: 'منسق الموهوبين', d: 'لوحة التحكم والتحليل وإدارة الطلاب والترشيحات.', g: 'linear-gradient(135deg,#c8372d,#e0a526)' },
+};
+function loginModal(r) {
   let form = '';
   if (r === 'parent' || r === 'student') form = `
-    <div class="field"><label>رمز الطالب</label><input id="lCode" placeholder="مثال: M1234" autocomplete="off"></div>
-    <div class="field"><label>الرقم السري</label><input id="lPin" type="password" inputmode="numeric" placeholder="6 أرقام"></div>`;
+    <div class="field"><label>رمز الطالب</label><input id="lCode" placeholder="مثال: M1234" autocomplete="off" style="direction:ltr;text-align:right"></div>
+    <div class="field"><label>الرقم السري</label><input id="lPin" type="password" inputmode="numeric" placeholder="6 أرقام" style="direction:ltr;text-align:right"></div>
+    <p class="muted" style="font-size:12.5px;margin:-4px 0 12px">تجد الرمز والرقم السري في بطاقة الدخول التي تسلّمها المدرسة.</p>`;
   else if (db.mode === 'firebase') form = `<p class="muted center" style="margin-top:0">${r === 'teacher' ? 'ادخل بحساب Google الذي أضافه منسق الموهوبين.' : 'ادخل بحساب Google الخاص بالمنسق.'}</p>`;
   else if (r === 'teacher') form = `
     <div class="field"><label>اسم المعلم</label><input id="lName" placeholder="الاسم كما سيظهر في الترشيح"></div>
     <div class="field"><label>كلمة مرور المعلمين</label><input id="lPass" type="password"></div>`;
-  else if (r === 'coordinator') form = `<div class="field"><label>كلمة مرور المنسق</label><input id="lPass" type="password"></div>`;
-  const demo = db.mode === 'local' ? `<div class="hint">الوضع التجريبي: كلمة مرور المنسق <b>${DEMO_PASSWORDS.coordinator}</b>، والمعلمين <b>${DEMO_PASSWORDS.teacher}</b>، والرقم السري لكل الطلاب التجريبيين <b>123456</b>. تجد رموز الطلاب في لوحة المنسق ← الطلاب.</div>` : '';
-  return `<div class="login">
-    <div class="hero"><h1>${SITE.platformName}</h1><p class="sub">منصة اكتشاف ورعاية الموهوبين في المراحل الابتدائية والمتوسطة والثانوية</p></div>
-    <div class="roles">${roles.map(([k, ic, t, d]) => `<div class="role ${r === k ? 'on' : ''}" data-act="pickRole" data-v="${k}"><div class="ic">${ic}</div><b>${t}</b><small>${d}</small></div>`).join('')}</div>
-    ${r ? `<div class="card login-form"><form id="loginForm">${form}<button class="btn" style="width:100%">${db.mode === 'firebase' && (r === 'teacher' || r === 'coordinator') ? 'الدخول بحساب Google' : 'دخول'}</button><div class="err" id="lErr"></div></form>${demo}</div>` : ''}
-    ${!r ? `<div class="card" style="margin-top:22px"><h3>🌟 دليل التسجيل في موهبة</h3><p class="muted" style="margin:0 0 10px">متاح لكل أولياء الأمور دون تسجيل دخول.</p><button class="btn sec" data-act="publicGuide">افتح الدليل</button></div>` : ''}
-  </div>`;
+  else form = `<div class="field"><label>كلمة مرور المنسق</label><input id="lPass" type="password"></div>`;
+  const demo = db.mode === 'local' ? `<div class="hint">الوضع التجريبي: المنسق <b>${DEMO_PASSWORDS.coordinator}</b> · المعلمون <b>${DEMO_PASSWORDS.teacher}</b> · الرقم السري للطلاب التجريبيين <b>123456</b>.</div>` : '';
+  const R = ROLES[r];
+  modal(`<div class="lm"><div class="lm-ic" style="background:${R.g}">${R.ic}</div><h2>دخول ${R.t}</h2>
+    <form id="loginForm">${form}<button class="btn big" style="width:100%">${db.mode === 'firebase' && (r === 'teacher' || r === 'coordinator') ? '<span class="g-ic">G</span> الدخول بحساب Google' : 'دخول'}</button><div class="err" id="lErr"></div></form>${demo}</div>`);
+  setTimeout(() => $('#loginForm input')?.focus(), 50);
+}
+function viewLogin() {
+  const steps = [
+    ['🔎', 'الترشيح', 'يرشّح المعلم أو ولي الأمر الطالب بقائمة سمات سلوكية.'],
+    ['🧠', 'الفرز الشامل', 'اختبار قدرات تجريبي لكل الطلاب، لا للمرشحين فقط.'],
+    ['📊', 'التحليل الذكي', 'ترتيب مئيني بين الأقران، وكشف الموهوب الخفي تلقائيًا.'],
+    ['🏅', 'مؤشر الموهبة', 'مؤشر مركّب من الاختبار وملاحظة المعلم وولي الأمر.'],
+    ['🌱', 'الرعاية والمتابعة', 'توصيات رعاية، وترشيح لموهبة، ومتابعة عبر السنوات.'],
+  ];
+  return `
+  <section class="hero">
+    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div>
+    <div class="hero-grid"></div>
+    <nav class="hnav">
+      <div class="hlogos"><span class="glass-logo"><img src="assets/logo.png" alt="شعار مجمع مدارس مشكاة الشعلة الأهلية"></span><span class="glass-logo"><img src="assets/gifted.png" alt="شعار وحدة رعاية الموهوبين"></span></div>
+      <div class="hnav-t"><b>${SITE.schoolName}</b><small>وحدة رعاية الموهوبين</small></div>
+      <span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? '● متصل' : 'وضع تجريبي'}</span>
+    </nav>
+    <div class="hero-in">
+      <div class="hero-txt">
+        <span class="pill">✨ منصة اكتشاف ورعاية الموهوبين</span>
+        <h1 class="hero-h">كشّاف <span class="grad">الموهوبين</span></h1>
+        <p class="hero-p">نكتشف الموهبة الكامنة في أبنائنا بالمرحلة الابتدائية والمتوسطة والثانوية، بمنهجية تجمع الاختبار والملاحظة والتحليل، ونرافقهم حتى يصلوا إلى «موهبة».</p>
+        <div class="hero-cta"><a href="#roles" class="btn big gold" data-act="scrollRoles">ابدأ الآن ←</a><button class="btn big glass" data-act="publicGuide">دليل التسجيل في موهبة</button></div>
+      </div>
+      <div class="hero-art">
+        <div class="orbit"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+          <div class="core"><img src="assets/gifted.png" alt=""></div>
+          ${Object.entries(ABILITIES).map(([k, a], i) => `<div class="sat s${i}" style="--c:${a.color}"><b>${['📖', '📐', '🔬', '🧩'][i]}</b><span>${a.short}</span></div>`).join('')}
+        </div>
+      </div>
+    </div>
+    <div class="stats">
+      <div><b>3</b><span>مراحل دراسية</span></div><div><b>4</b><span>قدرات عقلية</span></div><div><b>3</b><span>مصادر للكشف</span></div><div><b>100</b><span>مؤشر الموهبة</span></div>
+    </div>
+  </section>
+
+  <section class="sec" id="roles">
+    <div class="sec-h"><span class="pill dark">بوابات الدخول</span><h2>من أنت؟</h2><p>اختر بوابتك للدخول إلى المنصة</p></div>
+    <div class="roles2">${Object.entries(ROLES).map(([k, R]) => `
+      <div class="role2" data-act="pickRole" data-v="${k}">
+        <div class="r-ic" style="background:${R.g}">${R.ic}</div>
+        <h3>${R.t}</h3><p>${R.d}</p><span class="r-go">دخول ←</span>
+      </div>`).join('')}</div>
+  </section>
+
+  <section class="sec alt">
+    <div class="sec-h"><span class="pill dark">منهجية الكشف</span><h2>كيف نكتشف الموهوب؟</h2><p>خمس مراحل متكاملة، لأن الموهبة لا يكشفها اختبار واحد</p></div>
+    <div class="journey">${steps.map((st, i) => `<div class="jstep"><div class="jn">${i + 1}</div><div class="ji">${st[0]}</div><h3>${st[1]}</h3><p>${st[2]}</p></div>`).join('')}</div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-h"><span class="pill dark">ماذا نقيس؟</span><h2>القدرات الأربع</h2><p>نفس محاور مقياس موهبة للقدرات العقلية المتعددة</p></div>
+    <div class="abil">${Object.values(ABILITIES).map((a, i) => `<div class="ab" style="--c:${a.color}"><div class="ab-ic">${['📖', '📐', '🔬', '🧩'][i]}</div><h3>${a.name}</h3></div>`).join('')}</div>
+  </section>
+
+  <section class="band">
+    <div class="band-in"><div><h2>هل ابنك مؤهل للتسجيل في موهبة؟</h2><p>اعرف الصفوف المستهدفة، وخطوات التسجيل خطوة بخطوة، وموعد فتح التسجيل.</p></div>
+    <button class="btn big gold" data-act="publicGuide">افتح دليل موهبة</button></div>
+  </section>
+
+  <footer class="foot">
+    <div class="hlogos"><span class="glass-logo"><img src="assets/logo.png" alt=""></span><span class="glass-logo"><img src="assets/gifted.png" alt=""></span></div>
+    <b>${SITE.schoolName}</b><span>وحدة رعاية الموهوبين — ${SITE.platformName}</span>
+  </footer>`;
 }
 async function doLogin(e) {
   e.preventDefault();
@@ -149,7 +212,7 @@ async function doLogin(e) {
       if (u.role !== r) throw new Error('هذا الحساب ليس حساب ' + (r === 'teacher' ? 'معلم.' : 'المنسق.'));
       S.user = u;
     }
-    S.role = r; S.tab = null; session({ role: S.role, user: S.user });
+    S.role = r; S.tab = null; session({ role: S.role, user: S.user }); closeModal(); window.scrollTo(0, 0);
     app.innerHTML = '<div class="empty">جارٍ تحميل البيانات…</div>';
     await loadAll(); render();
   } catch (x) { err.textContent = x.code === 'auth/popup-closed-by-user' ? 'أُغلقت نافذة الدخول.' : (x.message || 'تعذر الدخول'); btn.disabled = false; }
@@ -566,8 +629,10 @@ function viewParent() {
 // ---------------- العرض الرئيسي ----------------
 function render() {
   header();
+  document.body.classList.remove('landing');
   if (S.form.publicGuide && !S.role) { app.innerHTML = `<button class="btn ghost sm no-print" data-act="backHome" style="margin-bottom:12px">→ رجوع</button>` + viewMawhiba(); return; }
-  if (!S.role) { app.innerHTML = viewLogin(); $('#loginForm')?.addEventListener('submit', doLogin); return; }
+  document.body.classList.toggle('landing', !S.role && !S.form.publicGuide);
+  if (!S.role) { app.innerHTML = viewLogin(); return; }
   if ((S.role === 'parent' || S.role === 'student') && !prof(S.user.id)) { logout(); return; }
   app.innerHTML = { coordinator: viewCoordinator, teacher: viewTeacher, student: viewStudent, parent: viewParent }[S.role]();
   if ($('#staffList')) db.listStaff().then(list => {
@@ -581,9 +646,10 @@ function logout() { db.signOut().catch(() => {}); S.role = null; S.user = null; 
 const A = {
   closeModal, print: () => window.print(),
   tab: el => { S.tab = el.dataset.v; render(); },
-  pickRole: el => { S.form.loginRole = el.dataset.v; render(); setTimeout(() => $('#loginForm input')?.focus(), 0); },
-  publicGuide: () => { S.form.publicGuide = true; render(); },
-  backHome: () => { S.form.publicGuide = false; render(); },
+  pickRole: el => { S.form.loginRole = el.dataset.v; loginModal(el.dataset.v); },
+  scrollRoles: () => $('#roles')?.scrollIntoView({ behavior: 'smooth' }),
+  publicGuide: () => { S.form.publicGuide = true; render(); window.scrollTo(0, 0); },
+  backHome: () => { S.form.publicGuide = false; render(); window.scrollTo(0, 0); },
   openStudent: el => modal(profileHTML(prof(el.dataset.id), S.role === 'coordinator')),
   addStudent: () => studentForm(),
   editStudent: el => studentForm(S.students.find(s => s.id === el.dataset.id)),
@@ -636,7 +702,7 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   A[el.dataset.act]?.(el);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'stForm') saveStudent(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'fQ') { S.form.fQ = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#fQ'); n.focus(); n.setSelectionRange(pos, pos); }
