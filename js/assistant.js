@@ -1,8 +1,8 @@
 // ===================== المساعد الذكي «نَبيه» =====================
 // يعمل بنموذج Gemini عبر Firebase AI Logic (محمي بـ App Check)، ويعود إلى قاعدة إجابات محلية إن تعذّر الاتصال.
 // لا يُرسل أي بيانات طلاب إلى النموذج: يُرسل فقط سؤال المستخدم ودوره والشاشة التي هو فيها.
-import { AI_MODELS, SITE } from './config.js?v=18';
-import { MAWHIBA } from './data.js?v=18';
+import { AI_MODELS, SITE } from './config.js?v=19';
+import { MAWHIBA } from './data.js?v=19';
 
 const ROLE_T = { coordinator: 'منسق الموهوبين', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب', guest: 'زائر لم يسجّل الدخول' };
 
