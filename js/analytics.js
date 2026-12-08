@@ -75,6 +75,7 @@ export const CATEGORY = {
   promising: { t: 'واعد – متابعة', cls: 'b-prom' },
   regular: { t: 'عادي', cls: 'b-reg' },
   pending: { t: 'مرشَّح – بانتظار الاختبار', cls: 'b-prom' },
+  review: { t: 'بانتظار مراجعة المنسق', cls: 'b-none' },
   none: { t: 'لم يُقيَّم', cls: 'b-none' },
 };
 
@@ -110,7 +111,7 @@ const FAMS = ['الشهري', 'القحطاني', 'الدوسري', 'الغام�
 export function makeCode(existing) {
   let c; do { c = 'M' + Math.floor(1000 + Math.random() * 9000); } while (existing.has(c)); existing.add(c); return c;
 }
-export const makePin = () => String(Math.floor(1000 + Math.random() * 9000));
+export const makePin = () => String(Math.floor(100000 + Math.random() * 900000));
 
 export function demoData() {
   const R = rng(7), codes = new Set();
@@ -123,7 +124,7 @@ export function demoData() {
       const id = 'demo' + (++n);
       const ability = R();
       const academicAvg = Math.round(Math.min(100, 70 + R() * 28 + (ability > 0.85 && R() > 0.5 ? -15 : 0)));
-      students.push({ id, name: `${NAMES[(n * 7) % NAMES.length]} ${NAMES[(n * 3 + 5) % NAMES.length]} ${FAMS[n % FAMS.length]}`, stage, grade, section: String(1 + (i % 2)), code: makeCode(codes), pin: '1234', academicAvg, mawhiba: { registered: ability > 0.75, score: null } });
+      students.push({ id, name: `${NAMES[(n * 7) % NAMES.length]} ${NAMES[(n * 3 + 5) % NAMES.length]} ${FAMS[n % FAMS.length]}`, stage, grade, section: String(1 + (i % 2)), code: makeCode(codes), pin: '123456', academicAvg, mawhiba: { registered: ability > 0.75, score: null } });
       if (R() < 0.85) {
         const answers = {};
         BANK[stage].forEach(q => { const prob = 0.25 + ability * 0.7 - (q.d - 2) * 0.15; answers[q.id] = R() < prob; });
@@ -141,4 +142,22 @@ export function demoData() {
     }
   });
   return { students, results, nominations };
+}
+
+// ============ التقرير المنشور لولي الأمر والطالب ============
+// يحسبه المنسق (لأنه الوحيد الذي يرى كل الأقران) ويحفظه داخل سجل الطالب
+export function reportOf(p, stageAvgFn) {
+  return { pct: p.pct, abPct: p.abPct, index: p.index, category: p.category, flags: p.flags, teacherScore: p.teacherScore, parentScore: p.parentScore,
+    stageAvg: stageAvgFn(p.stage), resultId: p.result?.id || null };
+}
+// يبني ملف الطالب لولي الأمر/الطالب من بياناته الخاصة والتقرير المنشور
+export function profileFromOwn(student, results, nominations) {
+  const rep = student.report || {};
+  const result = latestResult(results, student.id);
+  const fresh = result && rep.resultId === result.id;
+  return { ...student, result, nominations, testedCount: results.length,
+    pct: fresh ? rep.pct : null, abPct: fresh ? rep.abPct : null, index: fresh ? rep.index : null,
+    category: fresh ? rep.category : (result ? 'review' : (nominations.length ? 'pending' : 'none')),
+    flags: fresh ? (rep.flags || []).filter(f => f.k === 'ability' || f.k === 'supported') : [],
+    teacherScore: rep.teacherScore ?? null, parentScore: rep.parentScore ?? null, stageAvg: rep.stageAvg || null };
 }

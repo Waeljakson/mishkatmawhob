@@ -1,69 +1,166 @@
 // ===================== طبقة البيانات =====================
-// واجهة موحدة: الوضع التجريبي (التخزين المحلي في المتصفح) أو Firebase عند توفر الإعدادات.
-import { FIREBASE_CONFIG } from './config.js';
+// واجهة موحدة للوضعين: التجريبي (تخزين محلي في المتصفح) وFirebase.
+// نموذج Firebase:
+//   students/{key}                  ← key سرّي عشوائي (20 حرفًا) لا يعرفه إلا الطاقم وصاحب البطاقة
+//   students/{key}/results/{id}     ← نتائج الطالب
+//   students/{key}/nominations/{id} ← ترشيحات المعلمين، وترشيح ولي الأمر بالمعرّف parent
+//   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
+//   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
+//   settings/main                   ← مواعيد موهبة والإعلان
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS } from './config.js';
 
-const KEY = 'kashaf_db_v1';
-const COLS = ['students', 'results', 'nominations'];
+export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
+export async function loginHash(code, pin) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${code.toUpperCase()}:${pin}:mishkat-mawhob`));
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+}
+const today = () => new Date().toISOString().slice(0, 10);
+
+// ---------------- الوضع التجريبي ----------------
+const KEY = 'kashaf_db_v2';
 let mem = null;
-
-function loadLocal() {
+const L = () => {
   if (mem) return mem;
   try { mem = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { mem = null; }
-  if (!mem) mem = { students: {}, results: {}, nominations: {}, settings: {} };
-  return mem;
-}
-function saveLocal() {
-  try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* التخزين غير متاح: تبقى البيانات في الذاكرة */ }
-}
-
-export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  return mem || (mem = { students: {}, results: {}, nominations: {}, staff: {}, settings: {} });
+};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* يبقى في الذاكرة */ } };
 
 const local = {
   mode: 'local',
-  async list(col) { return Object.values(loadLocal()[col] || {}); },
-  async put(col, obj) { if (!obj.id) obj.id = uid(); loadLocal()[col][obj.id] = obj; saveLocal(); return obj; },
-  async putMany(col, arr) { const d = loadLocal(); arr.forEach(o => { if (!o.id) o.id = uid(); d[col][o.id] = o; }); saveLocal(); },
-  async del(col, id) { delete loadLocal()[col][id]; saveLocal(); },
-  async getSettings() { return loadLocal().settings || {}; },
-  async saveSettings(s) { loadLocal().settings = s; saveLocal(); },
-  async isEmpty() { return Object.keys(loadLocal().students).length === 0; },
-  async clearAll() { mem = { students: {}, results: {}, nominations: {}, settings: loadLocal().settings || {} }; saveLocal(); },
-  async exportAll() { return JSON.parse(JSON.stringify(loadLocal())); },
-  async importAll(data) { mem = { students: {}, results: {}, nominations: {}, settings: {}, ...data }; saveLocal(); },
+  // الطاقم
+  async staffLogin(role, { name, pass }) {
+    if (role === 'coordinator' && pass === DEMO_PASSWORDS.coordinator) return { role, name: 'منسق الموهوبين' };
+    if (role === 'teacher' && pass === DEMO_PASSWORDS.teacher && name) return { role, name };
+    return null;
+  },
+  async restoreStaff(s) { return s; },
+  async signOut() {},
+  // الطالب وولي الأمر
+  async studentLogin(code, pin) { const s = Object.values(L().students).find(x => x.code === code.toUpperCase() && String(x.pin) === pin); return s ? s.id : null; },
+  async loadStudent(key) {
+    const d = L(); if (!d.students[key]) return null;
+    return { student: d.students[key], results: Object.values(d.results).filter(r => r.studentId === key), nominations: Object.values(d.nominations).filter(n => n.studentId === key) };
+  },
+  // قراءة شاملة للطاقم
+  async loadAll() { const d = L(); return { students: Object.values(d.students), results: Object.values(d.results), nominations: Object.values(d.nominations) }; },
+  async putStudents(arr) { arr.forEach(s => { if (!s.id) s.id = uid(20); L().students[s.id] = s; }); save(); },
+  async updateStudentFields(id, fields) { Object.assign(L().students[id], fields); save(); },
+  async deleteStudent(s) {
+    const d = L(); delete d.students[s.id];
+    Object.values(d.results).filter(r => r.studentId === s.id).forEach(r => delete d.results[r.id]);
+    Object.values(d.nominations).filter(n => n.studentId === s.id).forEach(n => delete d.nominations[n.id]);
+    save();
+  },
+  async addResult(r) { r.id = r.id || uid(); L().results[r.id] = r; save(); },
+  async deleteResults(studentId) { const d = L(); Object.values(d.results).filter(r => r.studentId === studentId).forEach(r => delete d.results[r.id]); save(); },
+  async putNomination(n) { n.id = n.id || uid(); L().nominations[n.id] = n; save(); },
+  async deleteNomination(n) { delete L().nominations[n.id]; save(); },
+  async saveReports(map) { Object.entries(map).forEach(([id, rep]) => { if (L().students[id]) L().students[id].report = rep; }); save(); },
+  // الإعدادات والمعلمون
+  async getSettings() { return L().settings || {}; },
+  async saveSettings(s) { L().settings = s; save(); },
+  async listStaff() { return Object.values(L().staff); },
+  async addStaff(email, name) { L().staff[email] = { email, name }; save(); },
+  async removeStaff(email) { delete L().staff[email]; save(); },
+  async clearAll() { const s = L().settings; mem = { students: {}, results: {}, nominations: {}, staff: L().staff, settings: s }; save(); },
 };
 
-// محوّل Firebase (Firestore) — يُفعّل فقط إذا كانت الإعدادات موجودة
+// ---------------- Firebase ----------------
 async function makeFirebase() {
-  const v = '10.12.2';
-  const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`);
-  const fs = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`);
+  const v = '10.12.2', base = `https://www.gstatic.com/firebasejs/${v}`;
+  const { initializeApp } = await import(`${base}/firebase-app.js`);
+  const F = await import(`${base}/firebase-firestore.js`);
+  const A = await import(`${base}/firebase-auth.js`);
   const app = initializeApp(FIREBASE_CONFIG);
-  const store = fs.getFirestore(app);
+  const fs = F.getFirestore(app), auth = A.getAuth(app);
+  await new Promise(res => { const u = A.onAuthStateChanged(auth, () => { u(); res(); }); });
+  const doc = (...p) => F.doc(fs, ...p);
+  const all = async q => (await F.getDocs(q)).docs.map(d => ({ ...d.data(), id: d.id }));
+  const emailOf = () => (auth.currentUser?.email || '').toLowerCase();
+
+  async function roleOf() {
+    const em = emailOf(); if (!em) return null;
+    if (COORDINATOR_EMAILS.map(e => e.toLowerCase()).includes(em)) return { role: 'coordinator', name: auth.currentUser.displayName || 'منسق الموهوبين', email: em };
+    const s = await F.getDoc(doc('staff', em)).catch(() => null);
+    if (s && s.exists()) return { role: 'teacher', name: s.data().name || auth.currentUser.displayName || em, email: em };
+    return null;
+  }
+
+  async function batchWrite(ops) { // ops: [[ref, data|null]]
+    for (let i = 0; i < ops.length; i += 450) {
+      const b = F.writeBatch(fs);
+      ops.slice(i, i + 450).forEach(([ref, data]) => data === null ? b.delete(ref) : b.set(ref, data));
+      await b.commit();
+    }
+  }
+
   return {
-    mode: 'firebase', app,
-    async list(col) { const s = await fs.getDocs(fs.collection(store, col)); return s.docs.map(d => ({ id: d.id, ...d.data() })); },
-    async put(col, obj) { if (!obj.id) obj.id = uid(); await fs.setDoc(fs.doc(store, col, obj.id), obj); return obj; },
-    async putMany(col, arr) {
-      for (let i = 0; i < arr.length; i += 400) {
-        const b = fs.writeBatch(store);
-        arr.slice(i, i + 400).forEach(o => { if (!o.id) o.id = uid(); b.set(fs.doc(store, col, o.id), o); });
-        await b.commit();
-      }
+    mode: 'firebase',
+    async staffLogin(role) {
+      await A.signInWithPopup(auth, new A.GoogleAuthProvider());
+      const r = await roleOf();
+      if (!r) { await A.signOut(auth); throw new Error('هذا الحساب غير مسجّل في المنصة. اطلب من منسق الموهوبين إضافة بريدك.'); }
+      if (role === 'coordinator' && r.role !== 'coordinator') { await A.signOut(auth); throw new Error('هذا الحساب ليس حساب المنسق.'); }
+      return r;
     },
-    async del(col, id) { await fs.deleteDoc(fs.doc(store, col, id)); },
-    async getSettings() { const d = await fs.getDoc(fs.doc(store, 'settings', 'main')); return d.exists() ? d.data() : {}; },
-    async saveSettings(s) { await fs.setDoc(fs.doc(store, 'settings', 'main'), s); },
-    async isEmpty() { const s = await fs.getDocs(fs.query(fs.collection(store, 'students'), fs.limit(1))); return s.empty; },
-    async clearAll() { for (const c of COLS) { const all = await this.list(c); for (const o of all) await this.del(c, o.id); } },
-    async exportAll() { const out = { settings: await this.getSettings() }; for (const c of COLS) { out[c] = {}; (await this.list(c)).forEach(o => out[c][o.id] = o); } return out; },
-    async importAll(data) { for (const c of COLS) await this.putMany(c, Object.values(data[c] || {})); if (data.settings) await this.saveSettings(data.settings); },
+    async restoreStaff() { return roleOf(); },
+    async signOut() { await A.signOut(auth); },
+
+    async studentLogin(code, pin) {
+      const d = await F.getDoc(doc('logins', await loginHash(code, pin)));
+      return d.exists() ? d.data().key : null;
+    },
+    async loadStudent(key) {
+      const s = await F.getDoc(doc('students', key));
+      if (!s.exists()) return null;
+      const [results, nominations] = await Promise.all([all(F.collection(fs, 'students', key, 'results')), all(F.collection(fs, 'students', key, 'nominations'))]);
+      return { student: { ...s.data(), id: key }, results, nominations };
+    },
+
+    async loadAll() {
+      const [students, results, nominations] = await Promise.all([all(F.collection(fs, 'students')), all(F.collectionGroup(fs, 'results')), all(F.collectionGroup(fs, 'nominations'))]);
+      return { students, results, nominations };
+    },
+    async putStudents(arr) {
+      const ops = [];
+      for (const s of arr) {
+        if (!s.id) s.id = uid(20);
+        const h = await loginHash(s.code, s.pin);
+        if (s.loginId && s.loginId !== h) ops.push([doc('logins', s.loginId), null]);
+        s.loginId = h;
+        ops.push([doc('students', s.id), s], [doc('logins', h), { key: s.id }]);
+      }
+      await batchWrite(ops);
+    },
+    async updateStudentFields(id, fields) { await F.updateDoc(doc('students', id), fields); },
+    async deleteStudent(s) {
+      const [rs, ns] = await Promise.all([all(F.collection(fs, 'students', s.id, 'results')), all(F.collection(fs, 'students', s.id, 'nominations'))]);
+      await batchWrite([...rs.map(r => [doc('students', s.id, 'results', r.id), null]), ...ns.map(n => [doc('students', s.id, 'nominations', n.id), null]),
+        ...(s.loginId ? [[doc('logins', s.loginId), null]] : []), [doc('students', s.id), null]]);
+    },
+    async addResult(r) { r.id = r.id || uid(); await F.setDoc(doc('students', r.studentId, 'results', r.id), r); },
+    async deleteResults(studentId) { const rs = await all(F.collection(fs, 'students', studentId, 'results')); await batchWrite(rs.map(r => [doc('students', studentId, 'results', r.id), null])); },
+    async putNomination(n) { n.id = n.id || uid(); await F.setDoc(doc('students', n.studentId, 'nominations', n.id), n); },
+    async deleteNomination(n) { await F.deleteDoc(doc('students', n.studentId, 'nominations', n.id)); },
+    async saveReports(map) {
+      const e = Object.entries(map);
+      for (let i = 0; i < e.length; i += 450) { const b = F.writeBatch(fs); e.slice(i, i + 450).forEach(([id, rep]) => b.update(doc('students', id), { report: rep })); await b.commit(); }
+    },
+
+    async getSettings() { const d = await F.getDoc(doc('settings', 'main')).catch(() => null); return d && d.exists() ? d.data() : {}; },
+    async saveSettings(s) { await F.setDoc(doc('settings', 'main'), s); },
+    async listStaff() { return all(F.collection(fs, 'staff')); },
+    async addStaff(email, name) { await F.setDoc(doc('staff', email.toLowerCase()), { email: email.toLowerCase(), name, added: today() }); },
+    async removeStaff(email) { await F.deleteDoc(doc('staff', email)); },
+    async clearAll() { const { students } = await this.loadAll(); for (const s of students) await this.deleteStudent(s); },
   };
 }
 
 export let db = local;
 export async function initDB() {
   if (FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId) {
-    try { db = await makeFirebase(); } catch (e) { console.error('تعذر الاتصال بـ Firebase، سيتم استخدام الوضع التجريبي', e); db = local; }
+    try { db = await makeFirebase(); } catch (e) { console.error('تعذر الاتصال بـ Firebase', e); db = local; db.failed = true; }
   }
   return db;
 }

@@ -2,7 +2,7 @@
 import { SITE, DEMO_PASSWORDS } from './config.js';
 import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js';
 import { db, initDB, uid } from './db.js';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin } from './analytics.js';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn } from './analytics.js';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -40,14 +40,29 @@ function download(name, text, type = 'text/plain') {
 const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 async function loadAll() {
-  [S.students, S.results, S.nominations, S.settings] = await Promise.all([db.list('students'), db.list('results'), db.list('nominations'), db.getSettings()]);
+  S.settings = await db.getSettings();
+  if (S.role === 'parent' || S.role === 'student') {
+    const d = await db.loadStudent(S.user.id);
+    S.students = d ? [d.student] : []; S.results = d ? d.results : []; S.nominations = d ? d.nominations : [];
+    S.profiles = d ? [profileFromOwn(d.student, d.results, d.nominations)] : [];
+    return;
+  }
+  if (!S.role) { S.students = S.results = S.nominations = S.profiles = []; return; }
+  ({ students: S.students, results: S.results, nominations: S.nominations } = await db.loadAll());
   S.profiles = buildProfiles(S.students, S.results, S.nominations);
+  if (S.role === 'coordinator') await publishReports();
+}
+// المنسق ينشر التقرير المحسوب داخل سجل كل طالب ليراه ولي الأمر (لا يرى ولي الأمر بيانات الأقران)
+async function publishReports() {
+  const changed = {};
+  S.profiles.forEach(p => { const rep = reportOf(p, stageAvg); if (JSON.stringify(rep) !== JSON.stringify(p.report || null)) { changed[p.id] = rep; p.report = rep; } });
+  if (Object.keys(changed).length) { try { await db.saveReports(changed); } catch (e) { console.error(e); } }
 }
 const prof = id => S.profiles.find(p => p.id === id);
 
 // ---------------- الرسوم ----------------
 function radar(scores, size = 260, compare = null) {
-  const c = size / 2, R = size / 2 - 46, n = AB_KEYS.length;
+  const c = size / 2, R = size / 2 - 64, n = AB_KEYS.length;
   const pt = (i, v) => { const ang = -Math.PI / 2 + i * 2 * Math.PI / n; return [c + Math.cos(ang) * R * v / 100, c + Math.sin(ang) * R * v / 100]; };
   let g = '';
   [25, 50, 75, 100].forEach(l => { g += `<polygon points="${AB_KEYS.map((_, i) => pt(i, l).join(',')).join(' ')}" fill="none" stroke="#e2e8e4"/>`; });
@@ -105,37 +120,39 @@ function viewLogin() {
   let form = '';
   if (r === 'parent' || r === 'student') form = `
     <div class="field"><label>رمز الطالب</label><input id="lCode" placeholder="مثال: M1234" autocomplete="off"></div>
-    <div class="field"><label>الرقم السري</label><input id="lPin" type="password" inputmode="numeric" placeholder="4 أرقام"></div>`;
+    <div class="field"><label>الرقم السري</label><input id="lPin" type="password" inputmode="numeric" placeholder="6 أرقام"></div>`;
+  else if (db.mode === 'firebase') form = `<p class="muted center" style="margin-top:0">${r === 'teacher' ? 'ادخل بحساب Google الذي أضافه منسق الموهوبين.' : 'ادخل بحساب Google الخاص بالمنسق.'}</p>`;
   else if (r === 'teacher') form = `
     <div class="field"><label>اسم المعلم</label><input id="lName" placeholder="الاسم كما سيظهر في الترشيح"></div>
     <div class="field"><label>كلمة مرور المعلمين</label><input id="lPass" type="password"></div>`;
   else if (r === 'coordinator') form = `<div class="field"><label>كلمة مرور المنسق</label><input id="lPass" type="password"></div>`;
-  const demo = db.mode === 'local' ? `<div class="hint">الوضع التجريبي: كلمة مرور المنسق <b>${DEMO_PASSWORDS.coordinator}</b>، والمعلمين <b>${DEMO_PASSWORDS.teacher}</b>، والرقم السري لكل الطلاب التجريبيين <b>1234</b>. تجد رموز الطلاب في لوحة المنسق ← الطلاب.</div>` : '';
+  const demo = db.mode === 'local' ? `<div class="hint">الوضع التجريبي: كلمة مرور المنسق <b>${DEMO_PASSWORDS.coordinator}</b>، والمعلمين <b>${DEMO_PASSWORDS.teacher}</b>، والرقم السري لكل الطلاب التجريبيين <b>123456</b>. تجد رموز الطلاب في لوحة المنسق ← الطلاب.</div>` : '';
   return `<div class="login">
     <div class="hero"><h1>${SITE.platformName}</h1><p class="sub">منصة اكتشاف ورعاية الموهوبين في المراحل الابتدائية والمتوسطة والثانوية</p></div>
     <div class="roles">${roles.map(([k, ic, t, d]) => `<div class="role ${r === k ? 'on' : ''}" data-act="pickRole" data-v="${k}"><div class="ic">${ic}</div><b>${t}</b><small>${d}</small></div>`).join('')}</div>
-    ${r ? `<div class="card login-form"><form id="loginForm">${form}<button class="btn" style="width:100%">دخول</button><div class="err" id="lErr"></div></form>${demo}</div>` : ''}
+    ${r ? `<div class="card login-form"><form id="loginForm">${form}<button class="btn" style="width:100%">${db.mode === 'firebase' && (r === 'teacher' || r === 'coordinator') ? 'الدخول بحساب Google' : 'دخول'}</button><div class="err" id="lErr"></div></form>${demo}</div>` : ''}
     ${!r ? `<div class="card" style="margin-top:22px"><h3>🌟 دليل التسجيل في موهبة</h3><p class="muted" style="margin:0 0 10px">متاح لكل أولياء الأمور دون تسجيل دخول.</p><button class="btn sec" data-act="publicGuide">افتح الدليل</button></div>` : ''}
   </div>`;
 }
 async function doLogin(e) {
   e.preventDefault();
-  const r = S.form.loginRole, err = $('#lErr');
-  if (r === 'parent' || r === 'student') {
-    const code = $('#lCode').value.trim().toUpperCase(), pin = $('#lPin').value.trim();
-    const st = S.students.find(s => s.code === code && String(s.pin) === pin);
-    if (!st) return err.textContent = 'رمز الطالب أو الرقم السري غير صحيح.';
-    S.user = { id: st.id };
-  } else if (r === 'teacher') {
-    const name = $('#lName').value.trim();
-    if (!name) return err.textContent = 'اكتب اسمك.';
-    if ($('#lPass').value !== DEMO_PASSWORDS.teacher) return err.textContent = 'كلمة المرور غير صحيحة.';
-    S.user = { name };
-  } else {
-    if ($('#lPass').value !== DEMO_PASSWORDS.coordinator) return err.textContent = 'كلمة المرور غير صحيحة.';
-    S.user = {};
-  }
-  S.role = r; S.tab = null; session({ role: S.role, user: S.user }); render();
+  const r = S.form.loginRole, err = $('#lErr'), btn = e.target.querySelector('button');
+  btn.disabled = true; err.textContent = '';
+  try {
+    if (r === 'parent' || r === 'student') {
+      const key = await db.studentLogin($('#lCode').value.trim(), $('#lPin').value.trim());
+      if (!key) throw new Error('رمز الطالب أو الرقم السري غير صحيح.');
+      S.user = { id: key };
+    } else {
+      const u = await db.staffLogin(r, { name: $('#lName')?.value.trim(), pass: $('#lPass')?.value });
+      if (!u) throw new Error(r === 'teacher' && !$('#lName')?.value.trim() ? 'اكتب اسمك.' : 'كلمة المرور غير صحيحة.');
+      if (u.role !== r) throw new Error('هذا الحساب ليس حساب ' + (r === 'teacher' ? 'معلم.' : 'المنسق.'));
+      S.user = u;
+    }
+    S.role = r; S.tab = null; session({ role: S.role, user: S.user });
+    app.innerHTML = '<div class="empty">جارٍ تحميل البيانات…</div>';
+    await loadAll(); render();
+  } catch (x) { err.textContent = x.code === 'auth/popup-closed-by-user' ? 'أُغلقت نافذة الدخول.' : (x.message || 'تعذر الدخول'); btn.disabled = false; }
 }
 
 // ---------------- دليل موهبة ----------------
@@ -208,9 +225,10 @@ function profileHTML(p, coord) {
     <div class="kpi y"><div class="v">${p.teacherScore ?? '—'}</div><div class="l">تقدير المعلمين</div></div>
     <div class="kpi r"><div class="v">${p.parentScore ?? '—'}</div><div class="l">تقدير ولي الأمر</div></div>
   </div>
+  ${p.category === 'review' ? `<div class="hint" style="margin:0 0 12px">أدّى الطالب الاختبار حديثًا. سيظهر ترتيبه بين أقرانه ومؤشر الموهبة بعد أن يراجع منسق الموهوبين النتائج.</div>` : ''}
   ${p.flags.length ? `<div style="margin-bottom:12px">${p.flags.map(f => `<span class="flag ${f.k}">${f.t}</span>`).join('')}</div>` : ''}
   ${r ? `<div class="grid g2">
-    <div class="card"><h3>ملف القدرات</h3>${radar(r.scores, 260, stageAvg(p.stage))}<div class="chart-legend center" style="justify-content:center"><span><i style="background:#1f7a4d"></i>الطالب</span><span><i style="background:#9aa8a1"></i>متوسط المرحلة</span></div></div>
+    <div class="card"><h3>ملف القدرات</h3>${radar(r.scores, 260, p.stageAvg || stageAvg(p.stage))}<div class="chart-legend center" style="justify-content:center"><span><i style="background:#1f7a4d"></i>الطالب</span><span><i style="background:#9aa8a1"></i>متوسط المرحلة</span></div></div>
     <div class="card"><h3>الدرجات حسب المحور</h3>${abilityBars(r.scores)}
       <p style="margin:6px 0 0">الدرجة الكلية: <b>${r.total}%</b> — تاريخ الاختبار: ${esc(r.date)}</p>
       ${p.abPct ? `<p class="muted" style="font-size:13px;margin:4px 0 0">ترتيبه المئيني في كل محور: ${AB_KEYS.map(a => `${ABILITIES[a].short} ${p.abPct[a]}%`).join(' · ')}</p>` : ''}</div>
@@ -324,7 +342,7 @@ function coordNoms() {
   return `<h1>الترشيحات</h1><p class="sub">ترشيحات المعلمين وأولياء الأمور بناءً على قوائم السمات السلوكية.</p>
   <div class="tbl"><table><tr><th>التاريخ</th><th>الطالب</th><th>المرحلة</th><th>المرشِّح</th><th>النوع</th><th>التقدير</th><th>ملاحظة</th><th></th></tr>
   ${N.map(n => { const p = prof(n.studentId); return p ? `<tr><td>${esc(n.date)}</td><td><a href="#" data-act="openStudent" data-id="${p.id}">${esc(p.name)}</a></td><td>${stageName(p.stage)} ${esc(p.grade)}</td><td>${esc(n.byName)}</td>
-    <td>${n.by === 'teacher' ? 'معلم' : 'ولي أمر'}</td><td style="min-width:110px"><b>${n.score}</b> ${bar(n.score)}</td><td class="muted">${esc(n.note || '')}</td><td><button class="btn ghost sm" data-act="delNom" data-id="${n.id}">حذف</button></td></tr>` : ''; }).join('') || '<tr><td colspan="8" class="empty">لا توجد ترشيحات بعد.</td></tr>'}
+    <td>${n.by === 'teacher' ? 'معلم' : 'ولي أمر'}</td><td style="min-width:110px"><b>${n.score}</b> ${bar(n.score)}</td><td class="muted">${esc(n.note || '')}</td><td><button class="btn ghost sm" data-act="delNom" data-id="${n.id}" data-sid="${n.studentId}">حذف</button></td></tr>` : ''; }).join('') || '<tr><td colspan="8" class="empty">لا توجد ترشيحات بعد.</td></tr>'}
   </table></div>`;
 }
 function coordSettings() {
@@ -341,7 +359,11 @@ function coordSettings() {
       <div class="row" style="margin-bottom:10px"><button class="btn sec" data-act="backup">تنزيل نسخة احتياطية</button><button class="btn sec" data-act="restore">استعادة نسخة</button></div>
       <div class="row"><button class="btn ghost" data-act="loadDemo">تحميل بيانات تجريبية</button><button class="btn red" data-act="clearAll">حذف كل البيانات</button></div>
       <input type="file" id="restoreFile" accept=".json" class="hidden"></div>
-  </div>`;
+  </div>
+  <div class="card"><h3>المعلمون المسموح لهم بالدخول</h3>
+    <p class="muted" style="margin-top:0;font-size:13px">${db.mode === 'firebase' ? 'أضف بريد Gmail لكل معلم، فيدخل المعلم بزر «الدخول بحساب Google».' : 'في الوضع التجريبي يدخل المعلم بكلمة المرور. هذه القائمة تُستخدم بعد ربط Firebase.'}</p>
+    <div class="row" style="margin-bottom:12px"><input id="stfName" placeholder="اسم المعلم" style="flex:1"><input id="stfEmail" type="email" placeholder="example@gmail.com" style="flex:1;direction:ltr"><button class="btn" data-act="addStaff">إضافة</button></div>
+    <div id="staffList" class="muted">جارٍ التحميل…</div></div>`;
 }
 
 // ---------------- نماذج الطالب ----------------
@@ -365,8 +387,10 @@ async function saveStudent(e) {
   const obj = { ...old, id: id || undefined, name: f.get('name').trim(), stage: f.get('stage'), grade: f.get('grade'), section: f.get('section').trim(),
     academicAvg: f.get('academicAvg') ? Number(f.get('academicAvg')) : null, pin: f.get('pin').trim() || makePin(),
     mawhiba: { registered: !!f.get('mreg'), score: f.get('mscore') ? Number(f.get('mscore')) : null } };
+  if (!/^\d{6}$/.test(obj.pin)) return toast('الرقم السري يجب أن يكون 6 أرقام');
   if (!obj.code) obj.code = makeCode(new Set(S.students.map(s => s.code)));
-  await db.put('students', obj); closeModal(); await loadAll(); render(); toast('تم الحفظ');
+  if (!obj.id) delete obj.id;
+  await db.putStudents([obj]); closeModal(); await loadAll(); render(); toast('تم الحفظ');
 }
 function importDialog() {
   modal(`<h2>استيراد الطلاب</h2>
@@ -383,9 +407,9 @@ async function doImport() {
     const stage = map[c[1]]; let grade = c[2] || '';
     if (grade && !grade.startsWith('ال')) grade = 'ال' + grade;
     if (!c[0] || !stage || !STAGES[stage].grades.includes(grade)) return bad.push(i + 1);
-    out.push({ id: uid(), name: c[0], stage, grade, section: c[3] || '', academicAvg: c[4] ? Number(c[4]) : null, code: makeCode(codes), pin: makePin(), mawhiba: { registered: false, score: null } });
+    out.push({ name: c[0], stage, grade, section: c[3] || '', academicAvg: c[4] ? Number(c[4]) : null, code: makeCode(codes), pin: makePin(), mawhiba: { registered: false, score: null } });
   });
-  if (out.length) await db.putMany('students', out);
+  if (out.length) await db.putStudents(out);
   closeModal(); await loadAll(); render();
   toast(`تم استيراد ${out.length} طالبًا${bad.length ? ` — أسطر لم تُقرأ: ${bad.join('، ')}` : ''}`);
 }
@@ -417,8 +441,8 @@ async function submitNomination(by, studentId, traits, key, byName) {
   if (Object.keys(vals).length < traits.length) return toast(`أكمل تقدير جميع العبارات (${Object.keys(vals).length} من ${traits.length})`);
   const ratings = traits.map((_, i) => vals[i]);
   const note = $('#nomNote')?.value.trim() || '';
-  const id = by === 'parent' ? 'np_' + studentId : undefined; // ترشيح واحد لولي الأمر يُحدَّث
-  await db.put('nominations', { id, studentId, by, byName, ratings, score: traitScore(ratings), note, date: new Date().toISOString().slice(0, 10) });
+  const id = by === 'parent' ? (db.mode === 'firebase' ? 'parent' : 'parent_' + studentId) : undefined; // ترشيح واحد لولي الأمر يُحدَّث
+  await db.putNomination({ id, studentId, by, byName, ratings, score: traitScore(ratings), note, date: new Date().toISOString().slice(0, 10) });
   S.form[key] = {}; await loadAll(); render(); toast('تم إرسال الترشيح، شكرًا لك');
 }
 
@@ -507,7 +531,7 @@ async function finishQuiz(auto) {
   clearInterval(timerId);
   const answers = {}; Q.qs.forEach(q => { answers[q.id] = Q.ans[q.id] === q.o[0]; });
   const { scores, total } = scoreTest(Q.stage, answers);
-  await db.put('results', { studentId: S.user.id, stage: Q.stage, date: new Date().toISOString().slice(0, 10), answers, scores, total, durationSec: Math.round((Date.now() - Q.start) / 1000) });
+  await db.addResult({ studentId: S.user.id, stage: Q.stage, date: new Date().toISOString().slice(0, 10), answers, scores, total, durationSec: Math.round((Date.now() - Q.start) / 1000) });
   S.quiz = null; S.tab = 'result'; await loadAll(); render();
   toast(auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار');
 }
@@ -546,8 +570,12 @@ function render() {
   if (!S.role) { app.innerHTML = viewLogin(); $('#loginForm')?.addEventListener('submit', doLogin); return; }
   if ((S.role === 'parent' || S.role === 'student') && !prof(S.user.id)) { logout(); return; }
   app.innerHTML = { coordinator: viewCoordinator, teacher: viewTeacher, student: viewStudent, parent: viewParent }[S.role]();
+  if ($('#staffList')) db.listStaff().then(list => {
+    const box = $('#staffList'); if (!box) return;
+    box.innerHTML = list.length ? `<div class="tbl"><table><tr><th>الاسم</th><th>البريد</th><th></th></tr>${list.map(t => `<tr><td>${esc(t.name)}</td><td style="direction:ltr;text-align:right">${esc(t.email)}</td><td><button class="btn ghost sm" data-act="removeStaff" data-id="${esc(t.email)}">حذف</button></td></tr>`).join('')}</table></div>` : 'لم يُضف أي معلم بعد.';
+  }).catch(() => { const b = $('#staffList'); if (b) b.textContent = 'تعذر تحميل القائمة.'; });
 }
-function logout() { S.role = null; S.user = null; S.quiz = null; S.form = {}; clearInterval(timerId); session(null); render(); }
+function logout() { db.signOut().catch(() => {}); S.role = null; S.user = null; S.quiz = null; S.form = {}; clearInterval(timerId); session(null); render(); }
 
 // ---------------- الأحداث ----------------
 const A = {
@@ -561,26 +589,29 @@ const A = {
   editStudent: el => studentForm(S.students.find(s => s.id === el.dataset.id)),
   delStudent: async el => {
     if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'اضغط مرة أخرى للتأكيد'; return; }
-    const id = el.dataset.id;
-    await db.del('students', id);
-    for (const r of S.results.filter(x => x.studentId === id)) await db.del('results', r.id);
-    for (const n of S.nominations.filter(x => x.studentId === id)) await db.del('nominations', n.id);
+    await db.deleteStudent(S.students.find(s => s.id === el.dataset.id));
     closeModal(); await loadAll(); render(); toast('تم حذف الطالب');
   },
   resetTest: async el => {
-    for (const r of S.results.filter(x => x.studentId === el.dataset.id)) await db.del('results', r.id);
+    await db.deleteResults(el.dataset.id);
     closeModal(); await loadAll(); render(); toast('يمكن للطالب الآن إعادة الاختبار');
   },
   importCsv: importDialog, doImport, exportCsv, cards: loginCards,
   aStage: el => { S.form.aStage = el.dataset.v; render(); },
-  delNom: async el => { await db.del('nominations', el.dataset.id); await loadAll(); render(); },
+  delNom: async el => { await db.deleteNomination({ id: el.dataset.id, studentId: el.dataset.sid }); await loadAll(); render(); },
   saveSettings: async () => {
     S.settings = { ...S.settings, regOpen: $('#sOpen').value, regClose: $('#sClose').value, announcement: $('#sAnn').value.trim() };
     await db.saveSettings(S.settings); toast('تم حفظ الإعدادات');
   },
-  backup: async () => download('نسخة-احتياطية-كشاف.json', JSON.stringify(await db.exportAll(), null, 1), 'application/json'),
+  addStaff: async () => {
+    const name = $('#stfName').value.trim(), email = $('#stfEmail').value.trim().toLowerCase();
+    if (!name || !/^\S+@\S+\.\S+$/.test(email)) return toast('اكتب الاسم والبريد بشكل صحيح');
+    await db.addStaff(email, name); toast('تمت إضافة المعلم'); render();
+  },
+  removeStaff: async el => { await db.removeStaff(el.dataset.id); toast('تم الحذف'); render(); },
+  backup: async () => download('نسخة-احتياطية-كشاف.json', JSON.stringify({ ...(await db.loadAll()), settings: S.settings }, null, 1), 'application/json'),
   restore: () => $('#restoreFile').click(),
-  loadDemo: async () => { const d = demoData(); await db.putMany('students', d.students); await db.putMany('results', d.results); await db.putMany('nominations', d.nominations); await loadAll(); render(); toast('تم تحميل البيانات التجريبية'); },
+  loadDemo: async () => { toast('جارٍ التحميل…'); await importData(demoData()); await loadAll(); render(); toast('تم تحميل البيانات التجريبية'); },
   clearAll: async el => {
     if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'متأكد؟ اضغط مرة أخرى'; return; }
     await db.clearAll(); await loadAll(); render(); toast('تم حذف كل البيانات');
@@ -592,7 +623,7 @@ const A = {
   saveMawhibaStatus: async () => {
     const st = S.students.find(s => s.id === S.user.id);
     st.mawhiba = { registered: $('#pReg').checked, score: $('#pScore').value ? Number($('#pScore').value) : null };
-    await db.put('students', st); await loadAll(); toast('تم الحفظ');
+    await db.updateStudentFields(st.id, { mawhiba: st.mawhiba }); await loadAll(); toast('تم الحفظ');
   },
   startQuiz,
   answer: el => { const q = S.quiz.qs[S.quiz.idx]; S.quiz.ans[q.id] = el.dataset.v; S.quiz.confirmed = false; if (S.quiz.idx < S.quiz.qs.length - 1) S.quiz.idx++; render(); },
@@ -617,16 +648,29 @@ document.addEventListener('change', async e => {
   if (id === 'eGrade') { S.form.eGrade = v; $('#eRes').innerHTML = eligibilityResult(S.form.eStage || prof(S.user?.id)?.stage, v); }
   if (id === 'stStage') $('#stGrade').innerHTML = STAGES[v].grades.map(g => `<option>${g}</option>`).join('');
   if (id === 'restoreFile' && e.target.files[0]) {
-    try { await db.importAll(JSON.parse(await e.target.files[0].text())); await loadAll(); render(); toast('تمت الاستعادة'); } catch (err) { toast('الملف غير صالح'); }
+    try { const d = JSON.parse(await e.target.files[0].text()); await importData(d); if (d.settings) await db.saveSettings(d.settings); await loadAll(); render(); toast('تمت الاستعادة'); } catch (err) { console.error(err); toast('الملف غير صالح'); }
   }
 });
 $('#logout').addEventListener('click', logout);
 
 // ---------------- التشغيل ----------------
+async function importData(d) {
+  const arr = x => Array.isArray(x) ? x : Object.values(x || {});
+  await db.putStudents(arr(d.students));
+  for (const r of arr(d.results)) await db.addResult(r);
+  for (const n of arr(d.nominations)) await db.putNomination(n);
+}
 (async function boot() {
   await initDB();
-  if (db.mode === 'local' && await db.isEmpty()) { const d = demoData(); await db.putMany('students', d.students); await db.putMany('results', d.results); await db.putMany('nominations', d.nominations); }
-  await loadAll();
-  const s = session(); if (s) { S.role = s.role; S.user = s.user; }
+  if (db.mode === 'local') {
+    const all = await db.loadAll();
+    if (!all.students.length) { await importData(demoData()); S.role = 'coordinator'; await loadAll(); S.role = null; } // نشر تقارير البيانات التجريبية
+  }
+  const s = session();
+  if (s) {
+    if (s.role === 'coordinator' || s.role === 'teacher') { const u = await db.restoreStaff(s.user); if (u && u.role === s.role) { S.role = s.role; S.user = u; } }
+    else { S.role = s.role; S.user = s.user; }
+  }
+  try { await loadAll(); } catch (e) { console.error(e); S.role = null; session(null); await loadAll(); }
   render();
 })();

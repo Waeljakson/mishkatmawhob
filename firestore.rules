@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function isCoord() { return signedIn() && email() in ['waeljaksonstar@gmail.com']; }
+    function isTeacher() { return signedIn() && exists(/databases/$(database)/documents/staff/$(email())); }
+    function isStaff() { return isCoord() || isTeacher(); }
+
+    match /settings/{id} { allow read: if true; allow write: if isCoord(); }
+    match /staff/{em} { allow read: if isCoord() || (signedIn() && em == email()); allow write: if isCoord(); }
+    match /logins/{h} { allow get: if true; allow list: if false; allow write: if isCoord(); }
+
+    match /students/{key} {
+      allow get: if true;
+      allow list: if isStaff();
+      allow create, delete: if isCoord();
+      allow update: if isCoord()
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mawhiba']);
+
+      match /results/{rid} {
+        allow read: if true;
+        allow create: if request.resource.data.studentId == key;
+        allow delete: if isCoord();
+      }
+      match /nominations/{nid} {
+        allow read: if true;
+        allow create, update: if (nid == 'parent' && request.resource.data.by == 'parent' && request.resource.data.studentId == key)
+          || (isStaff() && request.resource.data.by == 'teacher' && request.resource.data.studentId == key);
+        allow delete: if isCoord();
+      }
+    }
+    match /{path=**}/results/{rid} { allow read: if isStaff(); }
+    match /{path=**}/nominations/{nid} { allow read: if isStaff(); }
+  }
+}
