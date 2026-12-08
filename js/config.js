@@ -25,4 +25,4 @@ export const FB_VERSION = '12.19.0';
 // مفتاح reCAPTCHA Enterprise العلني (لـ App Check)
 export const RECAPTCHA_SITE_KEY = '6LdusUIuAAAAACWLudWae_J6Bgtl15oIAuxEn7D_';
 // نماذج Gemini للمساعد الذكي بالترتيب (يُجرّب التالي إن تعذّر الأول)
-export const AI_MODELS = ['gemini-4-hydrogen', 'gemini-2.5-flash'];
+export const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];

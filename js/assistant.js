@@ -1,8 +1,8 @@
 // ===================== المساعد الذكي «نَبيه» =====================
 // يعمل بنموذج Gemini عبر Firebase AI Logic (محمي بـ App Check)، ويعود إلى قاعدة إجابات محلية إن تعذّر الاتصال.
 // لا يُرسل أي بيانات طلاب إلى النموذج: يُرسل فقط سؤال المستخدم ودوره والشاشة التي هو فيها.
-import { AI_MODELS, SITE } from './config.js?v=4';
-import { MAWHIBA } from './data.js?v=4';
+import { AI_MODELS, SITE } from './config.js?v=5';
+import { MAWHIBA } from './data.js?v=5';
 
 const ROLE_T = { coordinator: 'منسق الموهوبين', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب', guest: 'زائر لم يسجّل الدخول' };
 
@@ -138,9 +138,10 @@ export function createAssistant({ getContext, db }) {
           const model = AI.getGenerativeModel(ai, { model: AI_MODELS[modelIdx], systemInstruction: SYSTEM, generationConfig: { maxOutputTokens: 700, temperature: 0.4 } });
           chat = model.startChat({ history: history.slice(-6).flatMap(([q, a]) => [{ role: 'user', parts: [{ text: q }] }, { role: 'model', parts: [{ text: a }] }]) });
         }
-        const r = await chat.sendMessage(text);
+        const r = await Promise.race([chat.sendMessage(text), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 40000))]);
         return r.response.text().trim();
       } catch (e) {
+        if (String(e.message) === 'timeout') { chat = null; return ''; } // بطء مؤقت: نجيب محليًا ونبقي النموذج
         console.warn('AI model', AI_MODELS[modelIdx], e);
         chat = null; modelIdx++;
       }
@@ -151,12 +152,12 @@ export function createAssistant({ getContext, db }) {
     if (busy || !q.trim()) return;
     busy = true; $('#aiSug').innerHTML = '';
     add('me', q);
-    const t = add('bot typing', 'يكتب…');
+    const t = add('bot typing', 'نبيه يفكّر…');
     const { role, screen } = getContext();
-    let answer = '';
+    let answer = '', fromAI = false;
     try { answer = await send(`[الدور: ${ROLE_T[role] || role} | الشاشة الحالية: ${screen}]\n${q}`); } catch (e) { console.warn(e); }
-    if (!answer) answer = localAnswer(q);
-    $('#aiStatus').textContent = chat ? 'متصل بالذكاء الاصطناعي' : 'إجابات المساعد الجاهزة';
+    if (answer) fromAI = true; else answer = localAnswer(q);
+    $('#aiStatus').textContent = fromAI ? 'مدعوم بالذكاء الاصطناعي' : 'إجابات المساعد الجاهزة';
     t.classList.remove('typing'); t.innerHTML = md(answer);
     history.push([q, answer]); busy = false; $('#aiMsgs').scrollTop = 1e6;
   }
