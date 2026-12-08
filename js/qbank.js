@@ -1,0 +1,181 @@
+// ===================== بنك الأسئلة: الإدارة والمراجعة =====================
+// المنسق: صلاحيات كاملة. المعلم «مراجع الأسئلة»: يضيف ويقترح تعديلات ويعتمد أو يعيد للتعديل.
+// لا يدخل الاختبارات إلا السؤال «المعتمد».
+import { ABILITIES, LEVELS, BANK } from './data.js?v=11';
+
+export const QSTATUS = {
+  active: { t: 'معتمد', cls: 'b-strong' },
+  pending: { t: 'بانتظار المراجعة', cls: 'b-prom' },
+  returned: { t: 'مُعاد للتعديل', cls: 'b-ret' },
+  archived: { t: 'مؤرشف', cls: 'b-none' },
+};
+const DIFF = ['', 'سهل', 'متوسط', 'صعب'];
+const now = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
+
+export function createQBank(h) {
+  // h: { S, db, esc, modal, closeModal, toast, render, reload, uid }
+  const { S, esc } = h;
+  const isCoord = () => S.role === 'coordinator';
+  const canUse = () => isCoord() || (S.role === 'teacher' && S.user.canReview);
+  const who = () => isCoord() ? 'المنسق' : 'أ. ' + S.user.name;
+  const staticCount = () => Object.values(BANK).reduce((x, l) => x + l.length, 0);
+
+  function stateOf(q) {
+    if (q.draft && q.draft.state === 'pending') return { t: 'تعديل مقترح', cls: 'b-prom' };
+    if (q.draft && q.draft.state === 'returned') return { t: 'تعديل مُعاد', cls: 'b-ret' };
+    return QSTATUS[q.status] || QSTATUS.active;
+  }
+  const needsReview = q => q.status === 'pending' || (q.draft && q.draft.state === 'pending');
+
+  function view() {
+    if (!canUse()) return '<div class="card empty">ليست لديك صلاحية مراجعة الأسئلة.</div>';
+    const Q = S.questions || [];
+    if (!Q.length) return `<h1>بنك الأسئلة</h1>
+      <div class="card center" style="max-width:640px;margin:auto"><div style="font-size:44px">🗂️</div>
+      <p>تعمل الاختبارات حاليًا على البنك الأساسي المرفق بالمنصة (<b>${staticCount()} سؤالًا</b>).</p>
+      ${isCoord() ? `<p class="muted">لتتمكن أنت والمراجعون من تعديل الأسئلة وإضافة الجديد، انقل البنك إلى قاعدة البيانات مرة واحدة.</p>
+        <button class="btn big" data-act="qbMigrate">نقل البنك إلى قاعدة البيانات</button>` : '<p class="muted">سيتاح لك التعديل بعد أن ينقل المنسق البنك إلى قاعدة البيانات.</p>'}</div>`;
+    const f = S.form;
+    let list = Q;
+    if (f.qbLevel) list = list.filter(q => q.level === f.qbLevel);
+    if (f.qbAxis) list = list.filter(q => q.a === f.qbAxis);
+    if (f.qbD) list = list.filter(q => String(q.d) === f.qbD);
+    if (f.qbStatus === 'review') list = list.filter(needsReview);
+    else if (f.qbStatus === 'returned') list = list.filter(q => q.status === 'returned' || q.draft?.state === 'returned');
+    else if (f.qbStatus) list = list.filter(q => q.status === f.qbStatus && !q.draft);
+    if (f.qbQ) list = list.filter(q => (q.q + q.o.join(' ')).includes(f.qbQ));
+    const order = { L1: 1, L2: 2, L3: 3 };
+    list = [...list].sort((a, b) => (needsReview(b) - needsReview(a)) || (order[a.level] - order[b.level]) || (a.updatedAt || '').localeCompare(b.updatedAt || ''));
+    const cnt = l => Q.filter(q => q.level === l && q.status === 'active').length;
+    const shown = list.slice(0, f.qbMore ? 1000 : 80);
+    return `
+    <div class="row"><div><h1>بنك الأسئلة</h1><p class="sub">${isCoord() ? 'إدارة الأسئلة ومراجعتها. الاختبارات تستخدم الأسئلة «المعتمدة» فقط.' : 'أنت مراجع أسئلة: أضف أسئلة، واقترح تعديلات، وراجع ما ينتظر المراجعة.'}</p></div>
+      <span class="sp"></span><button class="btn" data-act="qbNew">+ إضافة سؤال</button></div>
+    <div class="grid g4" style="margin-bottom:16px">
+      ${Object.keys(LEVELS).map((l, i) => `<div class="kpi ${['g', 'b', 'y'][i]}"><div class="v">${cnt(l)}</div><div class="l">معتمد — ${LEVELS[l].name}</div></div>`).join('')}
+      <div class="kpi r" style="cursor:pointer" data-act="qbFilterReview"><div class="v">${Q.filter(needsReview).length}</div><div class="l">بانتظار المراجعة ← عرض</div></div>
+    </div>
+    <div class="card row">
+      <input id="qbQ" placeholder="بحث في نص السؤال أو الخيارات" value="${esc(f.qbQ || '')}" style="flex:2;min-width:180px">
+      <select id="qbLevel" style="flex:1"><option value="">كل المستويات</option>${Object.entries(LEVELS).map(([k, v]) => `<option value="${k}" ${f.qbLevel === k ? 'selected' : ''}>${v.name}</option>`).join('')}</select>
+      <select id="qbAxis" style="flex:1"><option value="">كل القدرات</option>${Object.entries(ABILITIES).map(([k, v]) => `<option value="${k}" ${f.qbAxis === k ? 'selected' : ''}>${v.short}</option>`).join('')}</select>
+      <select id="qbD" style="flex:1"><option value="">كل الصعوبات</option>${[1, 2, 3].map(d => `<option value="${d}" ${f.qbD === String(d) ? 'selected' : ''}>${DIFF[d]}</option>`).join('')}</select>
+      <select id="qbStatus" style="flex:1"><option value="">كل الحالات</option><option value="review" ${f.qbStatus === 'review' ? 'selected' : ''}>بانتظار المراجعة</option><option value="returned" ${f.qbStatus === 'returned' ? 'selected' : ''}>مُعاد للتعديل</option><option value="active" ${f.qbStatus === 'active' ? 'selected' : ''}>معتمد</option><option value="archived" ${f.qbStatus === 'archived' ? 'selected' : ''}>مؤرشف</option></select>
+    </div>
+    <p class="muted" style="font-size:13px;margin:-6px 0 8px">${list.length} سؤالًا مطابقًا</p>
+    <div class="tbl"><table><tr><th>المستوى</th><th>السؤال</th><th>الإجابة الصحيحة</th><th>القدرة</th><th>الصعوبة</th><th>الحالة</th><th>آخر تحديث</th><th></th></tr>
+    ${shown.map(q => { const st = stateOf(q); return `<tr><td>${LEVELS[q.level]?.name.replace('المستوى ', '') || ''}</td><td style="max-width:380px">${esc(q.q.length > 110 ? q.q.slice(0, 110) + '…' : q.q)}</td>
+      <td>${esc(q.o[0])}</td><td>${ABILITIES[q.a]?.short || ''}</td><td>${DIFF[q.d]}</td><td><span class="badge ${st.cls}">${st.t}</span></td>
+      <td class="muted" style="font-size:12.5px;white-space:nowrap">${esc(q.updatedAt || '')}<br>${esc(q.updatedBy || '')}</td><td><button class="btn sec sm" data-act="qbOpen" data-id="${esc(q.id)}">${needsReview(q) ? 'مراجعة' : 'فتح'}</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">لا توجد أسئلة مطابقة</td></tr>'}
+    </table></div>
+    ${list.length > shown.length ? `<div class="center" style="margin-top:12px"><button class="btn ghost" data-act="qbMore">عرض كل الأسئلة (${list.length})</button></div>` : ''}`;
+  }
+
+  function form(q, src) {
+    const v = src || q || { level: S.form.qbLevel || 'L1', a: S.form.qbAxis || 'lang', d: 2, q: '', o: ['', '', '', ''], why: '' };
+    return `<form id="qbForm" data-id="${esc(q?.id || '')}">
+      <div class="grid g3"><div class="field"><label>المستوى</label><select name="level">${Object.entries(LEVELS).map(([k, x]) => `<option value="${k}" ${v.level === k ? 'selected' : ''}>${x.name}</option>`).join('')}</select></div>
+      <div class="field"><label>القدرة</label><select name="a">${Object.entries(ABILITIES).map(([k, x]) => `<option value="${k}" ${v.a === k ? 'selected' : ''}>${x.name}</option>`).join('')}</select></div>
+      <div class="field"><label>الصعوبة</label><select name="d">${[1, 2, 3].map(d => `<option value="${d}" ${Number(v.d) === d ? 'selected' : ''}>${DIFF[d]}</option>`).join('')}</select></div></div>
+      <div class="field"><label>نص السؤال</label><textarea name="q" rows="3" required>${esc(v.q)}</textarea></div>
+      <div class="field"><label>✅ الإجابة الصحيحة</label><input name="o0" required value="${esc(v.o[0])}" style="border-color:#9fd0b4;background:#f4fbf7"></div>
+      <div class="grid g3">${[1, 2, 3].map(i => `<div class="field"><label>خيار خاطئ ${i}</label><input name="o${i}" required value="${esc(v.o[i] || '')}"></div>`).join('')}</div>
+      <div class="field"><label>💡 شرح الإجابة (يظهر للطالب بعد الحل)</label><textarea name="why" rows="2" required>${esc(v.why || '')}</textarea></div>
+      <p class="muted" style="font-size:12.5px;margin-top:-4px">تُخلط الخيارات تلقائيًا عند عرضها على الطالب.</p>
+      <div class="field"><label>ملاحظة للمراجعة (اختياري)</label><input name="note" placeholder="مثال: عدّلت الخيار الثالث لأنه كان قريبًا من الصحيح"></div>
+      <div class="row">${isCoord() ? `<button class="btn" name="mode" value="publish">حفظ ونشر مباشرة</button><button class="btn sec" name="mode" value="review">حفظ وإرسال للمراجعة</button>` : `<button class="btn" name="mode" value="review">إرسال للمراجعة</button>`}
+      <button type="button" class="btn ghost" data-act="closeModal">إلغاء</button></div></form>`;
+  }
+
+  function preview(v, label) {
+    return `<div class="card" style="margin-bottom:12px"><div class="row"><b>${label}</b><span class="sp"></span><span class="muted" style="font-size:13px">${LEVELS[v.level]?.name || ''} · ${ABILITIES[v.a]?.short || ''} · ${DIFF[v.d]}</span></div>
+      <p style="font-weight:700;margin:8px 0">${esc(v.q)}</p>
+      ${v.o.map((o, i) => `<div style="padding:5px 10px;border-radius:8px;margin-bottom:4px;${i === 0 ? 'background:var(--gl);font-weight:700' : 'background:#f6f7f6'}">${i === 0 ? '✅ ' : ''}${esc(o)}</div>`).join('')}
+      <p class="muted" style="margin:6px 0 0">💡 ${esc(v.why || '')}</p></div>`;
+  }
+
+  function open(id) {
+    const q = (S.questions || []).find(x => x.id === id);
+    if (!q) return;
+    const st = stateOf(q), review = needsReview(q);
+    const hist = (q.history || []).slice().reverse();
+    h.modal(`<div class="row"><h2 style="margin:0">سؤال ${esc(q.id)}</h2><span class="badge ${st.cls}">${st.t}</span></div>
+      ${q.draft ? `<div class="grid g2" style="margin-top:12px">${preview(q, 'النسخة المعتمدة الحالية')}${preview({ ...q, ...q.draft }, 'التعديل المقترح من ' + esc(q.draft.by || ''))}</div>` : `<div style="margin-top:12px">${preview(q, 'السؤال')}</div>`}
+      ${review ? `<div class="card" style="background:#fffaf0;border-color:#f1dfb5"><h3>المراجعة</h3>
+        <div class="field"><label>ملاحظة المراجع</label><textarea id="qbNote" rows="2" placeholder="اكتب سبب الإعادة أو ملاحظتك"></textarea></div>
+        <div class="row"><button class="btn" data-act="qbApprove" data-id="${esc(q.id)}">✅ اعتماد</button><button class="btn red" data-act="qbReturn" data-id="${esc(q.id)}">↩️ إعادة للتعديل</button></div></div>` : ''}
+      <div class="row" style="margin:6px 0 14px">
+        <button class="btn sec sm" data-act="qbEdit" data-id="${esc(q.id)}">✏️ ${q.draft ? 'تعديل المقترح' : q.status === 'active' && !isCoord() ? 'اقتراح تعديل' : 'تعديل'}</button>
+        ${isCoord() ? (q.status === 'archived' ? `<button class="btn ghost sm" data-act="qbArchive" data-id="${esc(q.id)}" data-v="active">استعادة</button>` : `<button class="btn ghost sm" data-act="qbArchive" data-id="${esc(q.id)}" data-v="archived">أرشفة (إيقاف من الاختبارات)</button>`) : ''}
+        ${isCoord() ? `<span class="sp"></span><button class="btn red sm" data-act="qbDelete" data-id="${esc(q.id)}">حذف نهائي</button>` : ''}
+      </div>
+      <div id="qbEditBox"></div>
+      <h3>سجل السؤال</h3>${hist.length ? hist.map(x => `<div class="note"><span>•</span><span><b>${esc(x.action)}</b> — ${esc(x.by)} <span class="muted">(${esc(x.at)})</span>${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ''}</span></div>`).join('') : '<p class="muted">لا يوجد سجل.</p>'}`);
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target), id = e.target.dataset.id, mode = e.submitter?.value || 'review';
+    const v = { level: fd.get('level'), a: fd.get('a'), d: Number(fd.get('d')), q: fd.get('q').trim(), o: [0, 1, 2, 3].map(i => fd.get('o' + i).trim()), why: fd.get('why').trim() };
+    const note = fd.get('note').trim();
+    if (new Set(v.o).size < 4) return h.toast('يجب أن تكون الخيارات الأربعة مختلفة');
+    const old = (S.questions || []).find(x => x.id === id);
+    let q;
+    if (!old) {
+      q = { id: `${v.level}-q${h.uid(6)}`, ...v, src: 'staff', createdBy: who(), status: mode === 'publish' ? 'active' : 'pending', history: [] };
+      q.history.push({ by: who(), at: now(), action: mode === 'publish' ? 'إضافة ونشر' : 'إضافة وإرسال للمراجعة', note });
+    } else if (mode === 'publish') {
+      q = { ...old, ...v, status: old.status === 'archived' ? 'archived' : 'active' }; delete q.draft;
+      q.history = [...(old.history || []), { by: who(), at: now(), action: 'تعديل ونشر', note }];
+    } else if (old.status === 'active' || old.status === 'archived') {
+      q = { ...old, draft: { ...v, by: who(), at: now(), state: 'pending' } };
+      q.history = [...(old.history || []), { by: who(), at: now(), action: 'اقتراح تعديل', note }];
+    } else {
+      q = { ...old, ...v, status: 'pending' };
+      q.history = [...(old.history || []), { by: who(), at: now(), action: 'تعديل وإعادة إرسال للمراجعة', note }];
+    }
+    q.updatedAt = now(); q.updatedBy = who();
+    await h.db.putQuestion(q); h.closeModal(); await h.reload(); h.toast(mode === 'publish' ? 'تم الحفظ والنشر' : 'أُرسل السؤال للمراجعة');
+  }
+
+  async function decide(id, approve) {
+    const q = { ...(S.questions || []).find(x => x.id === id) };
+    const note = document.querySelector('#qbNote')?.value.trim() || '';
+    if (!approve && !note) return h.toast('اكتب سبب الإعادة في خانة الملاحظة');
+    if (q.draft) {
+      if (approve) { const { by, at, state, ...vals } = q.draft; Object.assign(q, vals); delete q.draft; }
+      else q.draft = { ...q.draft, state: 'returned', note };
+    } else q.status = approve ? 'active' : 'returned';
+    q.history = [...(q.history || []), { by: who(), at: now(), action: approve ? 'اعتماد' : 'إعادة للتعديل', note }];
+    q.updatedAt = now(); q.updatedBy = who();
+    await h.db.putQuestion(q); h.closeModal(); await h.reload(); h.toast(approve ? 'تم اعتماد السؤال' : 'أُعيد السؤال للتعديل');
+  }
+
+  async function migrate() {
+    const at = now(), arr = [];
+    Object.entries(BANK).forEach(([level, list]) => list.forEach(q => arr.push({ ...q, level, status: 'active', createdBy: 'البنك الأساسي', updatedAt: at, updatedBy: 'النظام', history: [{ by: 'النظام', at, action: 'استيراد من البنك الأساسي' }] })));
+    h.toast('جارٍ النقل…');
+    await h.db.putQuestions(arr); await h.reload(); h.toast(`تم نقل ${arr.length} سؤالًا`);
+  }
+
+  const actions = {
+    qbMigrate: migrate,
+    qbNew: () => h.modal(`<h2>إضافة سؤال جديد</h2>${form(null)}`),
+    qbOpen: el => open(el.dataset.id),
+    qbEdit: el => { const q = S.questions.find(x => x.id === el.dataset.id); document.querySelector('#qbEditBox').innerHTML = `<div class="card"><h3>تعديل</h3>${form(q, q.draft ? { ...q, ...q.draft } : q)}</div>`; document.querySelector('#qbEditBox').scrollIntoView({ behavior: 'smooth' }); },
+    qbApprove: el => decide(el.dataset.id, true),
+    qbReturn: el => decide(el.dataset.id, false),
+    qbArchive: async el => {
+      const q = { ...S.questions.find(x => x.id === el.dataset.id), status: el.dataset.v, updatedAt: now(), updatedBy: who() };
+      q.history = [...(q.history || []), { by: who(), at: now(), action: el.dataset.v === 'archived' ? 'أرشفة' : 'استعادة' }];
+      await h.db.putQuestion(q); h.closeModal(); await h.reload(); h.toast('تم');
+    },
+    qbDelete: async el => {
+      if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'اضغط مرة أخرى للتأكيد'; return; }
+      await h.db.deleteQuestion(el.dataset.id); h.closeModal(); await h.reload(); h.toast('تم حذف السؤال');
+    },
+    qbFilterReview: () => { S.form.qbStatus = 'review'; h.render(); },
+    qbMore: () => { S.form.qbMore = true; h.render(); },
+  };
+  return { view, save, actions, canUse, filterIds: ['qbLevel', 'qbAxis', 'qbD', 'qbStatus'] };
+}

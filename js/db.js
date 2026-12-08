@@ -7,7 +7,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=9';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=11';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -20,9 +20,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'kashaf_db_v3';
 let mem = null;
 const L = () => {
-  if (mem) return mem;
+  if (mem) { mem.questions = mem.questions || {}; return mem; }
   try { mem = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { mem = null; }
-  return mem || (mem = { students: {}, results: {}, nominations: {}, staff: {}, settings: {} });
+  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; return mem;
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* يبقى في الذاكرة */ } };
 
@@ -31,7 +31,7 @@ const local = {
   // الطاقم
   async staffLogin(role, { name, pass }) {
     if (role === 'coordinator' && pass === DEMO_PASSWORDS.coordinator) return { role, name: 'منسق الموهوبين' };
-    if (role === 'teacher' && pass === DEMO_PASSWORDS.teacher && name) return { role, name };
+    if (role === 'teacher' && pass === DEMO_PASSWORDS.teacher && name) return { role, name, canReview: true };
     return null;
   },
   async restoreStaff(s) { return s; },
@@ -63,6 +63,12 @@ const local = {
   async listStaff() { return Object.values(L().staff); },
   async addStaff(email, name) { L().staff[email] = { email, name }; save(); },
   async removeStaff(email) { delete L().staff[email]; save(); },
+  async setStaffReview(email, v) { if (L().staff[email]) L().staff[email].canReview = v; save(); },
+  // بنك الأسئلة
+  async listQuestions(all) { const q = Object.values(L().questions); return all ? q : q.filter(x => x.status === 'active'); },
+  async putQuestion(q) { q.id = q.id || uid(); L().questions[q.id] = q; save(); },
+  async putQuestions(arr) { arr.forEach(q => { L().questions[q.id] = q; }); save(); },
+  async deleteQuestion(id) { delete L().questions[id]; save(); },
   async clearAll() { const s = L().settings; mem = { students: {}, results: {}, nominations: {}, staff: L().staff, settings: s }; save(); },
 };
 
@@ -88,7 +94,7 @@ async function makeFirebase() {
     const em = emailOf(); if (!em) return null;
     if (COORDINATOR_EMAILS.map(e => e.toLowerCase()).includes(em)) return { role: 'coordinator', name: auth.currentUser.displayName || 'منسق الموهوبين', email: em };
     const s = await F.getDoc(doc('staff', em)).catch(() => null);
-    if (s && s.exists()) return { role: 'teacher', name: s.data().name || auth.currentUser.displayName || em, email: em };
+    if (s && s.exists()) return { role: 'teacher', name: s.data().name || auth.currentUser.displayName || em, email: em, canReview: s.data().canReview === true };
     return null;
   }
 
@@ -158,6 +164,14 @@ async function makeFirebase() {
     async listStaff() { return all(F.collection(fs, 'staff')); },
     async addStaff(email, name) { await F.setDoc(doc('staff', email.toLowerCase()), { email: email.toLowerCase(), name, added: today() }); },
     async removeStaff(email) { await F.deleteDoc(doc('staff', email)); },
+    async setStaffReview(email, v) { await F.updateDoc(doc('staff', email), { canReview: v }); },
+    async listQuestions(allQ) {
+      const col = F.collection(fs, 'questions');
+      return all(allQ ? col : F.query(col, F.where('status', '==', 'active')));
+    },
+    async putQuestion(q) { q.id = q.id || uid(); await F.setDoc(doc('questions', q.id), JSON.parse(JSON.stringify(q))); },
+    async putQuestions(arr) { await batchWrite(arr.map(q => [doc('questions', q.id), JSON.parse(JSON.stringify(q))])); },
+    async deleteQuestion(id) { await F.deleteDoc(doc('questions', id)); },
     async clearAll() { const { students } = await this.loadAll(); for (const s of students) await this.deleteStudent(s); },
   };
 }

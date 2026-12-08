@@ -6,9 +6,16 @@ service cloud.firestore {
     function isCoord() { return signedIn() && email() in ['waeljaksonstar@gmail.com']; }
     function isTeacher() { return signedIn() && exists(/databases/$(database)/documents/staff/$(email())); }
     function isStaff() { return isCoord() || isTeacher(); }
+    function isReviewer() { return isTeacher() && get(/databases/$(database)/documents/staff/$(email())).data.get('canReview', false) == true; }
 
     match /settings/{id} { allow read: if true; allow write: if isCoord(); }
     match /staff/{em} { allow read: if isCoord() || (signedIn() && em == email()); allow write: if isCoord(); }
+    match /questions/{qid} {
+      allow read: if resource.data.status == 'active' || isCoord() || isReviewer();
+      allow create: if isCoord() || (isReviewer() && request.resource.data.status == 'pending');
+      allow update: if isCoord() || isReviewer();
+      allow delete: if isCoord();
+    }
     match /logins/{h} { allow get: if true; allow list: if false; allow write: if isCoord(); }
 
     match /students/{key} {

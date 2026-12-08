@@ -1,10 +1,20 @@
 // ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
-import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf } from './data.js?v=9';
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf } from './data.js?v=11';
 
 export const AB_KEYS = Object.keys(ABILITIES);
 
-const QMAP = {};
-Object.values(BANK).forEach(list => list.forEach(q => { QMAP[q.id] = q; }));
+// البنك الحالي: من قاعدة البيانات إن وُجد (الأسئلة المعتمدة فقط)، وإلا البنك الأساسي المرفق بالمنصة
+let CUR = BANK, QMAP = {};
+export function setBank(active, all) {
+  CUR = { L1: [], L2: [], L3: [] };
+  (active || []).forEach(q => { if (CUR[q.level]) CUR[q.level].push(q); });
+  if (!active || !active.length) CUR = BANK;
+  QMAP = {};
+  Object.values(BANK).forEach(l => l.forEach(q => { QMAP[q.id] = q; }));
+  (all || active || []).forEach(q => { QMAP[q.id] = q; });
+}
+setBank(null);
+export const getBank = () => CUR;
 export const qById = id => QMAP[id];
 const shuffleArr = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
@@ -12,7 +22,7 @@ const shuffleArr = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0
 export function drawTest(level) {
   const out = [];
   AB_KEYS.forEach(a => {
-    const pool = BANK[level].filter(q => q.a === a);
+    const pool = CUR[level].filter(q => q.a === a);
     const want = [[1, 1], [2, 2], [3, 2]], picked = [];
     want.forEach(([d, n]) => shuffleArr(pool.filter(q => q.d === d)).slice(0, n).forEach(q => picked.push(q)));
     shuffleArr(pool.filter(q => !picked.includes(q))).slice(0, PER_AXIS - picked.length).forEach(q => picked.push(q));
@@ -107,7 +117,7 @@ export function itemAnalysis(level, rs) {
   const upper = sorted.slice(0, k), lower = sorted.slice(-k);
   const has = (r, id) => Object.prototype.hasOwnProperty.call(r.answers, id);
   const p = (grp, id) => { const g = grp.filter(r => has(r, id)); return g.length ? g.filter(r => r.answers[id]).length / g.length : null; };
-  const items = BANK[level].map(q => {
+  const items = CUR[level].map(q => {
     const n = rs.filter(r => has(r, q.id)).length;
     if (n < 3) return { ...q, n, diff: null, disc: null, note: 'بيانات غير كافية' };
     const diff = p(rs, q.id), pu = p(upper, q.id), pl = p(lower, q.id);

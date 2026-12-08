@@ -337,3 +337,4 @@ body.landing .wrap{max-width:none;padding:0}
 .opt.bad{border-color:var(--r);background:var(--rl)}
 .opt.dim{opacity:.55}
 .opt:disabled{cursor:default;color:var(--ink)}
+.b-ret{background:var(--rl);color:var(--r)}

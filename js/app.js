@@ -1,9 +1,10 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS } from './config.js?v=9';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=9';
-import { db, initDB, uid } from './db.js?v=9';
-import { createAssistant } from './assistant.js?v=9';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel } from './analytics.js?v=9';
+import { SITE, DEMO_PASSWORDS } from './config.js?v=11';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=11';
+import { db, initDB, uid } from './db.js?v=11';
+import { createAssistant } from './assistant.js?v=11';
+import { createQBank } from './qbank.js?v=11';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=11';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -40,8 +41,15 @@ function download(name, text, type = 'text/plain') {
 }
 const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
+async function loadQuestions() {
+  try {
+    if (S.role === 'coordinator' || (S.role === 'teacher' && S.user?.canReview)) { S.questions = await db.listQuestions(true); setBank(S.questions.filter(q => q.status === 'active'), S.questions); }
+    else if (S.role) { S.questions = null; setBank(await db.listQuestions(false)); }
+  } catch (e) { console.warn('questions', e); setBank(null); }
+}
 async function loadAll() {
   S.settings = await db.getSettings();
+  await loadQuestions();
   if (S.role === 'parent' || S.role === 'student') {
     const d = await db.loadStudent(S.user.id);
     S.students = d ? [d.student] : []; S.results = d ? d.results : []; S.nominations = d ? d.nominations : [];
@@ -318,8 +326,8 @@ function profileHTML(p, coord) {
 
 // ---------------- المنسق ----------------
 function viewCoordinator() {
-  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
-  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
+  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
   return t + body;
 }
 function coordDash() {
@@ -386,7 +394,7 @@ function coordAnalysis() {
   const avg = levelAvg(level);
   return `
   <h1>تحليل الاختبارات التجريبية</h1><p class="sub">يعتمد التحليل على آخر محاولة لكل طالب.</p>
-  <div class="card row"><label style="margin:0">المستوى:</label>${Object.entries(LEVELS).map(([k, v]) => `<button class="btn ${level === k ? '' : 'sec'} sm" data-act="aLevel" data-v="${k}" title="${v.desc}">${v.name}</button>`).join('')}<span class="muted" style="font-size:13px">${LEVELS[level].desc} — بنك ${BANK[level].length} سؤالًا</span></div>
+  <div class="card row"><label style="margin:0">المستوى:</label>${Object.entries(LEVELS).map(([k, v]) => `<button class="btn ${level === k ? '' : 'sec'} sm" data-act="aLevel" data-v="${k}" title="${v.desc}">${v.name}</button>`).join('')}<span class="muted" style="font-size:13px">${LEVELS[level].desc} — بنك ${getBank()[level].length} سؤالًا</span></div>
   <div class="grid g4" style="margin-bottom:16px">
     <div class="kpi b"><div class="v">${rs.length}</div><div class="l">طالبًا أدّوا الاختبار</div></div>
     <div class="kpi g"><div class="v">${rs.length ? Math.round(rs.reduce((x, r) => x + r.total, 0) / rs.length) : '—'}%</div><div class="l">متوسط الدرجة الكلية</div></div>
@@ -432,7 +440,7 @@ function coordSettings() {
       <input type="file" id="restoreFile" accept=".json" class="hidden"></div>
   </div>
   <div class="card"><h3>المعلمون المسموح لهم بالدخول</h3>
-    <p class="muted" style="margin-top:0;font-size:13px">${db.mode === 'firebase' ? 'أضف بريد Gmail لكل معلم، فيدخل المعلم بزر «الدخول بحساب Google».' : 'في الوضع التجريبي يدخل المعلم بكلمة المرور. هذه القائمة تُستخدم بعد ربط Firebase.'}</p>
+    <p class="muted" style="margin-top:0;font-size:13px">${db.mode === 'firebase' ? 'أضف بريد Gmail لكل معلم، فيدخل المعلم بزر «الدخول بحساب Google».' : 'في الوضع التجريبي يدخل المعلم بكلمة المرور. هذه القائمة تُستخدم بعد ربط Firebase.'} فعّل «مراجع أسئلة» لمن تريد أن يضيف الأسئلة ويراجعها في «بنك الأسئلة».</p>
     <div class="row" style="margin-bottom:12px"><input id="stfName" placeholder="اسم المعلم" style="flex:1"><input id="stfEmail" type="email" placeholder="example@gmail.com" style="flex:1;direction:ltr"><button class="btn" data-act="addStaff">إضافة</button></div>
     <div id="staffList" class="muted">جارٍ التحميل…</div></div>`;
 }
@@ -519,7 +527,8 @@ async function submitNomination(by, studentId, traits, key, byName) {
 
 // ---------------- المعلم ----------------
 function viewTeacher() {
-  const t = tabs([['nominate', 'ترشيح طالب'], ['mine', 'ترشيحاتي'], ['alerts', 'طلاب يستحقون نظرة']]);
+  const t = tabs([['nominate', 'ترشيح طالب'], ['mine', 'ترشيحاتي'], ['alerts', 'طلاب يستحقون نظرة'], ...(S.user.canReview ? [['bank', 'بنك الأسئلة']] : [])]);
+  if (S.tab === 'bank') return t + qb.view();
   const sel = S.form.tStudent || '';
   if (S.tab === 'nominate') {
     const stage = S.form.tStage || '';
@@ -597,7 +606,7 @@ function viewStudent() {
 }
 function startPractice(d) {
   const p = prof(S.user.id), level = p.level || levelOf(p.stage, p.grade);
-  const pool = BANK[level].filter(q => !d || q.d === d);
+  const pool = getBank()[level].filter(q => !d || q.d === d);
   S.practice = { d, qs: shuffle(pool).slice(0, 10).map(q => ({ ...q, opts: shuffle(q.o) })), idx: 0, score: 0, picked: null };
   render();
 }
@@ -681,7 +690,9 @@ function render() {
   app.innerHTML = { coordinator: viewCoordinator, teacher: viewTeacher, student: viewStudent, parent: viewParent }[S.role]();
   if ($('#staffList')) db.listStaff().then(list => {
     const box = $('#staffList'); if (!box) return;
-    box.innerHTML = list.length ? `<div class="tbl"><table><tr><th>الاسم</th><th>البريد</th><th></th></tr>${list.map(t => `<tr><td>${esc(t.name)}</td><td style="direction:ltr;text-align:right">${esc(t.email)}</td><td><button class="btn ghost sm" data-act="removeStaff" data-id="${esc(t.email)}">حذف</button></td></tr>`).join('')}</table></div>` : 'لم يُضف أي معلم بعد.';
+    box.innerHTML = list.length ? `<div class="tbl"><table><tr><th>الاسم</th><th>البريد</th><th>مراجع أسئلة</th><th></th></tr>${list.map(t => `<tr><td>${esc(t.name)}</td><td style="direction:ltr;text-align:right">${esc(t.email)}</td>
+      <td><label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0;cursor:pointer"><input type="checkbox" style="width:auto" data-act="toggleReview" data-id="${esc(t.email)}" ${t.canReview ? 'checked' : ''}> ${t.canReview ? 'نعم' : 'لا'}</label></td>
+      <td><button class="btn ghost sm" data-act="removeStaff" data-id="${esc(t.email)}">حذف</button></td></tr>`).join('')}</table></div>` : 'لم يُضف أي معلم بعد.';
   }).catch(() => { const b = $('#staffList'); if (b) b.textContent = 'تعذر تحميل القائمة.'; });
 }
 function logout() { db.signOut().catch(() => {}); S.role = null; S.user = null; S.quiz = null; S.form = {}; clearInterval(timerId); session(null); render(); }
@@ -718,6 +729,7 @@ const A = {
     if (!name || !/^\S+@\S+\.\S+$/.test(email)) return toast('اكتب الاسم والبريد بشكل صحيح');
     await db.addStaff(email, name); toast('تمت إضافة المعلم'); render();
   },
+  toggleReview: async el => { await db.setStaffReview(el.dataset.id, el.checked); toast(el.checked ? 'أصبح مراجعًا للأسئلة (يسري عند دخوله التالي)' : 'أُلغيت صلاحية المراجعة'); render(); },
   removeStaff: async el => { await db.removeStaff(el.dataset.id); toast('تم الحذف'); render(); },
   backup: async () => download('نسخة-احتياطية-كشاف.json', JSON.stringify({ ...(await db.loadAll()), settings: S.settings }, null, 1), 'application/json'),
   restore: () => $('#restoreFile').click(),
@@ -750,14 +762,14 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   A[el.dataset.act]?.(el);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
 document.addEventListener('input', e => {
   const id = e.target.id;
-  if (id === 'fQ') { S.form.fQ = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#fQ'); n.focus(); n.setSelectionRange(pos, pos); }
+  if (id === 'fQ' || id === 'qbQ') { S.form[id] = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#' + id); n.focus(); n.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, v = e.target.value;
-  if (['fStage', 'fCat', 'fSort', 'tStage', 'tStudent'].includes(id)) { S.form[id] = v; render(); }
+  if (['fStage', 'fCat', 'fSort', 'tStage', 'tStudent', 'qbLevel', 'qbAxis', 'qbD', 'qbStatus'].includes(id)) { S.form[id] = v; render(); }
   if (id === 'eStage') { S.form.eStage = v; S.form.eGrade = ''; render(); }
   if (id === 'eGrade') { S.form.eGrade = v; $('#eRes').innerHTML = eligibilityResult(S.form.eStage || prof(S.user?.id)?.stage, v); }
   if (id === 'stStage') $('#stGrade').innerHTML = STAGES[v].grades.map(g => `<option>${g}</option>`).join('');
@@ -775,6 +787,8 @@ async function importData(d) {
   for (const n of arr(d.nominations)) await db.putNomination(n);
 }
 let assistant = null;
+const qb = createQBank({ S, db, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, uid });
+Object.assign(A, qb.actions);
 const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 (async function boot() {
   await initDB();
