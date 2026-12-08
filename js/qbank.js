@@ -1,7 +1,7 @@
 // ===================== بنك الأسئلة: الإدارة والمراجعة =====================
 // المنسق: صلاحيات كاملة. المعلم «مراجع الأسئلة»: يضيف ويقترح تعديلات ويعتمد أو يعيد للتعديل.
 // لا يدخل الاختبارات إلا السؤال «المعتمد».
-import { ABILITIES, LEVELS, BANK } from './data.js?v=13';
+import { ABILITIES, LEVELS, BANK } from './data.js?v=14';
 
 export const QSTATUS = {
   active: { t: 'معتمد', cls: 'b-strong' },
@@ -32,6 +32,7 @@ export function createQBank(h) {
     const Q = S.questions || [];
     if (!Q.length) return `<h1>بنك الأسئلة</h1>${S.qbError ? `<div class="elig no" style="margin-bottom:14px">تعذّر الوصول إلى بنك الأسئلة في قاعدة البيانات. أرسل هذه الرسالة للدعم الفني:<br><code style="direction:ltr;display:block;text-align:left">${esc(S.qbError)}</code></div>` : ''}
       <div class="card center" style="max-width:640px;margin:auto"><div style="font-size:44px">🗂️</div>
+      <p class="muted" style="font-size:12px;direction:ltr">mode: ${h.db.mode} · v${h.ver || ''}</p>
       <p>تعمل الاختبارات حاليًا على البنك الأساسي المرفق بالمنصة (<b>${staticCount()} سؤالًا</b>).</p>
       ${isCoord() ? `<p class="muted">لتتمكن أنت والمراجعون من تعديل الأسئلة وإضافة الجديد، انقل البنك إلى قاعدة البيانات مرة واحدة.</p>
         <button class="btn big" data-act="qbMigrate">نقل البنك إلى قاعدة البيانات</button>` : '<p class="muted">سيتاح لك التعديل بعد أن ينقل المنسق البنك إلى قاعدة البيانات.</p>'}</div>`;

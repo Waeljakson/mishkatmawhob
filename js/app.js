@@ -1,10 +1,10 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS } from './config.js?v=13';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=13';
-import { db, initDB, uid } from './db.js?v=13';
-import { createAssistant } from './assistant.js?v=13';
-import { createQBank } from './qbank.js?v=13';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=13';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=14';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=14';
+import { db, initDB, uid } from './db.js?v=14';
+import { createAssistant } from './assistant.js?v=14';
+import { createQBank } from './qbank.js?v=14';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=14';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -118,7 +118,7 @@ function header() {
   }
   const roleT = { coordinator: 'منسق الموهوبين', teacher: 'معلم', parent: 'ولي أمر', student: 'طالب' }[S.role];
   const name = S.role === 'teacher' ? S.user.name : (S.role === 'parent' || S.role === 'student') ? prof(S.user.id)?.name : '';
-  $('#who').innerHTML = S.role ? `${roleT}${name ? ' — ' + esc(name) : ''}<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>` : `<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>`;
+  $('#who').innerHTML = S.role ? `${roleT}${name ? ' — ' + esc(name) : ''}<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'} · إ${APP_VERSION}</span>` : `<span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? 'متصل' : 'وضع تجريبي'}</span>`;
   $('#logout').classList.toggle('hidden', !S.role);
 }
 function tabs(list) {
@@ -212,7 +212,7 @@ function viewLogin() {
 
   <footer class="foot">
     <div class="hlogos"><span class="glass-logo"><img src="assets/logo.png" alt=""></span><span class="glass-logo"><img src="assets/gifted.png" alt=""></span></div>
-    <b>${SITE.schoolName}</b><span>وحدة رعاية الموهوبين — ${SITE.platformName}</span>
+    <b>${SITE.schoolName}</b><span>وحدة رعاية الموهوبين — ${SITE.platformName} — الإصدار ${APP_VERSION}</span>
   </footer>`;
 }
 async function doLogin(e) {
@@ -796,7 +796,7 @@ async function importData(d) {
   for (const n of arr(d.nominations)) await db.putNomination(n);
 }
 let assistant = null;
-const qb = createQBank({ S, db, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, uid });
+const qb = createQBank({ ver: APP_VERSION, S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, uid });
 Object.assign(A, qb.actions);
 const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 (async function boot() {
