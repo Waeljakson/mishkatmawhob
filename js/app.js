@@ -1,8 +1,8 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS } from './config.js';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js';
-import { db, initDB, uid } from './db.js';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn } from './analytics.js';
+import { SITE, DEMO_PASSWORDS } from './config.js?v=3';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=3';
+import { db, initDB, uid } from './db.js?v=3';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn } from './analytics.js?v=3';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
