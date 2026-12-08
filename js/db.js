@@ -7,7 +7,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=5';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=8';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -17,7 +17,7 @@ export async function loginHash(code, pin) {
 const today = () => new Date().toISOString().slice(0, 10);
 
 // ---------------- الوضع التجريبي ----------------
-const KEY = 'kashaf_db_v2';
+const KEY = 'kashaf_db_v3';
 let mem = null;
 const L = () => {
   if (mem) return mem;

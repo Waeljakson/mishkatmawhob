@@ -1,9 +1,9 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS } from './config.js?v=5';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=5';
-import { db, initDB, uid } from './db.js?v=5';
-import { createAssistant } from './assistant.js?v=5';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn } from './analytics.js?v=5';
+import { SITE, DEMO_PASSWORDS } from './config.js?v=8';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=8';
+import { db, initDB, uid } from './db.js?v=8';
+import { createAssistant } from './assistant.js?v=8';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel } from './analytics.js?v=8';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -56,7 +56,7 @@ async function loadAll() {
 // المنسق ينشر التقرير المحسوب داخل سجل كل طالب ليراه ولي الأمر (لا يرى ولي الأمر بيانات الأقران)
 async function publishReports() {
   const changed = {};
-  S.profiles.forEach(p => { const rep = reportOf(p, stageAvg); if (JSON.stringify(rep) !== JSON.stringify(p.report || null)) { changed[p.id] = rep; p.report = rep; } });
+  S.profiles.forEach(p => { const rep = reportOf(p, levelAvg); if (JSON.stringify(rep) !== JSON.stringify(p.report || null)) { changed[p.id] = rep; p.report = rep; } });
   if (Object.keys(changed).length) { try { await db.saveReports(changed); } catch (e) { console.error(e); } }
 }
 const prof = id => S.profiles.find(p => p.id === id);
@@ -277,6 +277,11 @@ function stageAvg(stage) {
   if (!rs.length) return null;
   return Object.fromEntries(AB_KEYS.map(a => [a, Math.round(rs.reduce((x, r) => x + r.scores[a], 0) / rs.length)]));
 }
+function levelAvg(level) {
+  const rs = S.profiles.filter(p => p.result && p.level === level).map(p => p.result);
+  if (!rs.length) return null;
+  return Object.fromEntries(AB_KEYS.map(a => [a, Math.round(rs.reduce((x, r) => x + r.scores[a], 0) / rs.length)]));
+}
 function profileHTML(p, coord) {
   const cat = CATEGORY[p.category], r = p.result;
   const top = r ? [...AB_KEYS].sort((a, b) => r.scores[b] - r.scores[a]).slice(0, 2) : [];
@@ -292,9 +297,9 @@ function profileHTML(p, coord) {
   ${p.category === 'review' ? `<div class="hint" style="margin:0 0 12px">أدّى الطالب الاختبار حديثًا. سيظهر ترتيبه بين أقرانه ومؤشر الموهبة بعد أن يراجع منسق الموهوبين النتائج.</div>` : ''}
   ${p.flags.length ? `<div style="margin-bottom:12px">${p.flags.map(f => `<span class="flag ${f.k}">${f.t}</span>`).join('')}</div>` : ''}
   ${r ? `<div class="grid g2">
-    <div class="card"><h3>ملف القدرات</h3>${radar(r.scores, 260, p.stageAvg || stageAvg(p.stage))}<div class="chart-legend center" style="justify-content:center"><span><i style="background:#1f7a4d"></i>الطالب</span><span><i style="background:#9aa8a1"></i>متوسط المرحلة</span></div></div>
+    <div class="card"><h3>ملف القدرات</h3>${radar(r.scores, 260, p.stageAvg || levelAvg(p.level))}<div class="chart-legend center" style="justify-content:center"><span><i style="background:#1f7a4d"></i>الطالب</span><span><i style="background:#9aa8a1"></i>متوسط ${LEVELS[p.level]?.name || 'المستوى'}</span></div></div>
     <div class="card"><h3>الدرجات حسب المحور</h3>${abilityBars(r.scores)}
-      <p style="margin:6px 0 0">الدرجة الكلية: <b>${r.total}%</b> — تاريخ الاختبار: ${esc(r.date)}</p>
+      <p style="margin:6px 0 0">الدرجة الكلية: <b>${r.total}%</b> — ${LEVELS[p.level]?.name || ''} — تاريخ الاختبار: ${esc(r.date)}</p>
       ${p.abPct ? `<p class="muted" style="font-size:13px;margin:4px 0 0">ترتيبه المئيني في كل محور: ${AB_KEYS.map(a => `${ABILITIES[a].short} ${p.abPct[a]}%`).join(' · ')}</p>` : ''}</div>
   </div>
   <div class="card"><h3>💡 توصيات الرعاية</h3>
@@ -375,13 +380,13 @@ function coordStudents() {
   </table></div>`;
 }
 function coordAnalysis() {
-  const stage = S.form.aStage || 'primary';
-  const rs = S.profiles.filter(p => p.stage === stage && p.result).map(p => p.result);
-  const ia = itemAnalysis(stage, rs);
-  const avg = stageAvg(stage);
+  const level = S.form.aLevel || 'L1';
+  const rs = S.profiles.filter(p => p.result && p.level === level).map(p => p.result);
+  const ia = itemAnalysis(level, rs);
+  const avg = levelAvg(level);
   return `
   <h1>تحليل الاختبارات التجريبية</h1><p class="sub">يعتمد التحليل على آخر محاولة لكل طالب.</p>
-  <div class="card row"><label style="margin:0">المرحلة:</label>${Object.entries(STAGES).map(([k, v]) => `<button class="btn ${stage === k ? '' : 'sec'} sm" data-act="aStage" data-v="${k}">${v.name}</button>`).join('')}</div>
+  <div class="card row"><label style="margin:0">المستوى:</label>${Object.entries(LEVELS).map(([k, v]) => `<button class="btn ${level === k ? '' : 'sec'} sm" data-act="aLevel" data-v="${k}" title="${v.desc}">${v.name}</button>`).join('')}<span class="muted" style="font-size:13px">${LEVELS[level].desc} — بنك ${BANK[level].length} سؤالًا</span></div>
   <div class="grid g4" style="margin-bottom:16px">
     <div class="kpi b"><div class="v">${rs.length}</div><div class="l">طالبًا أدّوا الاختبار</div></div>
     <div class="kpi g"><div class="v">${rs.length ? Math.round(rs.reduce((x, r) => x + r.total, 0) / rs.length) : '—'}%</div><div class="l">متوسط الدرجة الكلية</div></div>
@@ -395,10 +400,12 @@ function coordAnalysis() {
   </div>
   <div class="card"><h3>تحليل الأسئلة</h3>
     <p class="muted" style="font-size:13px;margin-top:0"><b>معامل الصعوبة</b> = نسبة من أجابوا صحيحًا. <b>معامل التمييز</b> = الفرق بين نسبة الإجابة الصحيحة في أعلى 27% وأدنى 27% من الطلاب؛ كلما ارتفع كان السؤال أقدر على تمييز الموهوب (0.4 فأكثر ممتاز، وأقل من 0.2 يحتاج مراجعة).</p>
-    ${ia.items.length ? `<div class="tbl"><table><tr><th>#</th><th>السؤال</th><th>المحور</th><th>الصعوبة</th><th>التمييز</th><th>الحكم</th></tr>
-    ${ia.items.map((q, i) => `<tr><td>${i + 1}</td><td style="max-width:420px">${esc(q.q)}</td><td>${ABILITIES[q.a].short}</td><td style="min-width:110px">${q.diff}% ${bar(q.diff, '#9aa8a1')}</td><td><b>${q.disc}</b></td>
-      <td><span class="badge ${q.note.startsWith('ممتاز') ? 'b-strong' : q.note === 'جيد' ? 'b-reg' : 'b-prom'}">${q.note}</span></td></tr>`).join('')}</table></div>`
-      : `<p class="muted">يحتاج تحليل الأسئلة إلى 4 نتائج على الأقل في هذه المرحلة (المتوفر: ${ia.n}).</p>`}
+    ${ia.items.length ? `<div class="tbl"><table><tr><th>#</th><th>السؤال</th><th>المحور</th><th>المستوى</th><th>ظهر لـ</th><th>الصعوبة</th><th>التمييز</th><th>الحكم</th></tr>
+    ${ia.items.map((q, i) => `<tr><td>${i + 1}</td><td style="max-width:400px">${esc(q.q)}</td><td>${ABILITIES[q.a].short}</td><td>${['', 'سهل', 'متوسط', 'صعب'][q.d]}</td><td>${q.n}</td>
+      <td style="min-width:110px">${q.diff === null ? '—' : q.diff + '% ' + bar(q.diff, '#9aa8a1')}</td><td><b>${q.disc ?? '—'}</b></td>
+      <td><span class="badge ${q.note.startsWith('ممتاز') ? 'b-strong' : q.note === 'جيد' ? 'b-reg' : q.note.startsWith('بيانات') ? 'b-none' : 'b-prom'}">${q.note}</span></td></tr>`).join('')}</table></div>
+    <p class="muted" style="font-size:12.5px">كل طالب يظهر له 20 سؤالًا مختارة عشوائيًا من البنك بتوازن بين القدرات ومستويات الصعوبة، لذلك يُحسب كل سؤال على من ظهر لهم فقط، ويحتاج 3 إجابات على الأقل.</p>`
+      : `<p class="muted">يحتاج تحليل الأسئلة إلى 4 نتائج على الأقل في هذا المستوى (المتوفر: ${ia.n}).</p>`}
   </div>`;
 }
 function coordNoms() {
@@ -535,18 +542,46 @@ function viewTeacher() {
 }
 
 // ---------------- الطالب ----------------
+function reviewHTML(r) {
+  if (!r.picks) return '';
+  const wrong = Object.keys(r.answers).filter(id => !r.answers[id]).map(qById).filter(Boolean);
+  if (!wrong.length) return `<div class="card"><h3>🏆 مراجعة إجاباتك</h3><p>أجبت عن جميع الأسئلة إجابة صحيحة. ممتاز!</p></div>`;
+  return `<div class="card"><h3>📝 راجع أخطاءك وتعلّم منها (${wrong.length})</h3>
+    ${wrong.map(q => `<details><summary>${esc(q.q)}</summary>
+      <p style="margin:8px 0 4px">إجابتك: <span style="color:var(--r)">${esc(r.picks[q.id] || 'لم تُجب')}</span> — الصحيحة: <b style="color:var(--g)">${esc(q.o[0])}</b></p>
+      <p class="muted" style="margin:0">💡 ${esc(q.why || '')}</p></details>`).join('')}</div>`;
+}
+function viewPractice(p) {
+  const P = S.practice, level = p.level;
+  if (!P) return `<div class="card center" style="max-width:680px;margin:auto"><div style="font-size:44px">🎯</div><h1>التدريب الحر</h1>
+    <p>تدرّب على أسئلة ${LEVELS[level].name} بلا وقت وبلا درجات تُسجَّل. بعد كل سؤال تظهر الإجابة الصحيحة وشرحها.</p>
+    <p class="muted" style="font-size:13.5px">نصيحة: ابدأ بالسهل، ولا تنتقل للأصعب حتى تتقنه. واشرح لنفسك أو لوالديك كيف وصلت إلى الإجابة.</p>
+    <div class="row" style="justify-content:center;margin-top:10px">${[[1, 'سهل', '🌱'], [2, 'متوسط', '🌿'], [3, 'صعب', '🌳'], [0, 'منوّع', '🎲']].map(([d, t, ic]) => `<button class="btn ${d === 0 ? 'gold' : 'sec'} big" data-act="startPractice" data-v="${d}">${ic} ${t}</button>`).join('')}</div></div>`;
+  if (P.idx >= P.qs.length) return `<div class="card center" style="max-width:600px;margin:auto"><div style="font-size:50px">${P.score >= P.qs.length * 0.8 ? '🏆' : P.score >= P.qs.length / 2 ? '👏' : '💪'}</div>
+    <h1>${P.score} من ${P.qs.length}</h1><p>${P.score >= P.qs.length * 0.8 ? 'أداء رائع! جرّب مستوى أصعب.' : P.score >= P.qs.length / 2 ? 'جيد جدًا، واصل التدريب.' : 'لا بأس، التدريب يصنع الفرق. راجع الشرح وحاول مرة أخرى.'}</p>
+    <div class="row" style="justify-content:center"><button class="btn" data-act="startPractice" data-v="${P.d}">تدريب جديد</button><button class="btn ghost" data-act="endPractice">العودة</button></div></div>`;
+  const q = P.qs[P.idx], picked = P.picked;
+  return `<div class="quiz"><div class="card">
+    <div class="qhead"><span>تدريب — السؤال ${P.idx + 1} من ${P.qs.length} · ${ABILITIES[q.a].short} · ${['', 'سهل', 'متوسط', 'صعب'][q.d]}</span><span>✅ ${P.score}</span></div>
+    ${bar(P.idx / P.qs.length * 100, 'var(--gold)')}
+    <div class="qtext">${esc(q.q)}</div>
+    ${q.opts.map(o => { const cls = picked ? (o === q.o[0] ? 'ok' : o === picked ? 'bad' : 'dim') : ''; return `<button class="opt ${cls}" data-act="practiceAnswer" data-v="${esc(o)}" ${picked ? 'disabled' : ''}>${esc(o)}</button>`; }).join('')}
+    ${picked ? `<div class="elig ${picked === q.o[0] ? 'ok' : 'no'}">${picked === q.o[0] ? '✅ إجابة صحيحة!' : '❌ الإجابة الصحيحة: <b>' + esc(q.o[0]) + '</b>'}<br>💡 ${esc(q.why || '')}</div>
+      <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-act="practiceNext">${P.idx < P.qs.length - 1 ? 'السؤال التالي' : 'النتيجة'}</button></div>` : `<div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="endPractice">إنهاء التدريب</button></div>`}
+  </div></div>`;
+}
 function viewStudent() {
   const p = prof(S.user.id);
   if (S.quiz) return viewQuiz();
-  const t = tabs([['test', 'الاختبار التجريبي'], ['result', 'نتيجتي'], ['guide', 'دليل موهبة']]);
+  const t = tabs([['test', 'الاختبار التجريبي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['guide', 'دليل موهبة']]);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
+  const L = levelOf(p.stage, p.grade), n = AB_KEYS.length * PER_AXIS;
   if (S.tab === 'test') {
-    const qs = BANK[p.stage];
     return t + ann + `<div class="card center" style="max-width:640px;margin:auto">
       <div style="font-size:46px">🧠</div><h1>أهلًا ${esc(p.name.split(' ')[0])}!</h1>
-      <p>اختبار القدرات التجريبي للمرحلة ${stageName(p.stage)}: <b>${qs.length} سؤالًا</b> في <b>${TEST_MINUTES[p.stage]} دقيقة</b>، ويقيس أربع قدرات: ${AB_KEYS.map(a => ABILITIES[a].short).join('، ')}.</p>
-      <p class="muted">ركّز واقرأ كل سؤال جيدًا. يمكنك التنقل بين الأسئلة وتغيير إجابتك قبل التسليم.</p>
-      ${p.testedCount ? `<p class="elig ok">أدّيت الاختبار بتاريخ ${esc(p.result.date)}. شاهد نتيجتك في تبويب «نتيجتي». لإعادته، اطلب ذلك من منسق الموهوبين.</p>` : `<button class="btn" style="font-size:17px;padding:12px 30px" data-act="startQuiz">ابدأ الاختبار</button>`}
+      <p>اختبار القدرات التجريبي — <b>${LEVELS[L].name}</b> (${LEVELS[L].desc}): <b>${n} سؤالًا</b> في <b>${TEST_MINUTES[L]} دقيقة</b>، ويقيس أربع قدرات: ${AB_KEYS.map(a => ABILITIES[a].short).join('، ')}.</p>
+      <p class="muted">ركّز واقرأ كل سؤال جيدًا. يمكنك التنقل بين الأسئلة وتغيير إجابتك قبل التسليم. وإن أردت الاستعداد أولًا فجرّب «التدريب الحر».</p>
+      ${p.testedCount ? `<p class="elig ok">أدّيت الاختبار بتاريخ ${esc(p.result.date)}. شاهد نتيجتك في تبويب «نتيجتي». لإعادته، اطلب ذلك من منسق الموهوبين.</p>` : `<button class="btn big" data-act="startQuiz">ابدأ الاختبار</button>`}
     </div>`;
   }
   if (S.tab === 'result') {
@@ -555,14 +590,21 @@ function viewStudent() {
     return t + `<div class="grid g2"><div class="card center"><h2>نتيجتك: ${r.total}%</h2>${radar(r.scores, 260)}</div>
       <div class="card"><h3>قدراتك</h3>${abilityBars(r.scores)}
       <div class="elig ok">🌟 أقوى قدراتك: <b>${ABILITIES[top[0]].name}</b>. ننصحك بـ: ${RECS[top[0]]}</div>
-      <p class="muted" style="font-size:13px">وتحتاج إلى تدريب أكثر في: ${ABILITIES[top[3]].name}.</p></div></div>`;
+      <p class="muted" style="font-size:13px">وتحتاج إلى تدريب أكثر في: ${ABILITIES[top[3]].name}.</p></div></div>` + reviewHTML(r);
   }
+  if (S.tab === 'practice') return t + viewPractice(p);
   return t + viewMawhiba(p);
 }
+function startPractice(d) {
+  const p = prof(S.user.id), level = p.level || levelOf(p.stage, p.grade);
+  const pool = BANK[level].filter(q => !d || q.d === d);
+  S.practice = { d, qs: shuffle(pool).slice(0, 10).map(q => ({ ...q, opts: shuffle(q.o) })), idx: 0, score: 0, picked: null };
+  render();
+}
 function startQuiz() {
-  const p = prof(S.user.id);
-  const qs = shuffle(BANK[p.stage]).map(q => ({ ...q, opts: shuffle(q.o) }));
-  S.quiz = { stage: p.stage, qs, idx: 0, ans: {}, end: Date.now() + TEST_MINUTES[p.stage] * 60000, start: Date.now() };
+  const p = prof(S.user.id), level = levelOf(p.stage, p.grade);
+  const qs = drawTest(level).map(q => ({ ...q, opts: shuffle(q.o) }));
+  S.quiz = { level, stage: p.stage, qs, idx: 0, ans: {}, end: Date.now() + TEST_MINUTES[level] * 60000, start: Date.now() };
   render(); tick();
 }
 function tick() {
@@ -593,9 +635,9 @@ async function finishQuiz(auto) {
   const left = Q.qs.length - Object.keys(Q.ans).length;
   if (!auto && left && !confirmInline(left)) return;
   clearInterval(timerId);
-  const answers = {}; Q.qs.forEach(q => { answers[q.id] = Q.ans[q.id] === q.o[0]; });
-  const { scores, total } = scoreTest(Q.stage, answers);
-  await db.addResult({ studentId: S.user.id, stage: Q.stage, date: new Date().toISOString().slice(0, 10), answers, scores, total, durationSec: Math.round((Date.now() - Q.start) / 1000) });
+  const answers = {}, picks = {}; Q.qs.forEach(q => { answers[q.id] = Q.ans[q.id] === q.o[0]; if (Q.ans[q.id]) picks[q.id] = Q.ans[q.id]; });
+  const { scores, total } = scoreTest(Q.level, answers);
+  await db.addResult({ studentId: S.user.id, stage: Q.stage, level: Q.level, picks, date: new Date().toISOString().slice(0, 10), answers, scores, total, durationSec: Math.round((Date.now() - Q.start) / 1000) });
   S.quiz = null; S.tab = 'result'; await loadAll(); render();
   toast(auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار');
 }
@@ -608,7 +650,8 @@ function confirmInline(left) {
 // ---------------- ولي الأمر ----------------
 function viewParent() {
   const p = prof(S.user.id);
-  const t = tabs([['report', 'تقرير ابني'], ['nominate', 'ملاحظاتي عن ابني'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  const t = tabs([['report', 'تقرير ابني'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  if (S.tab === 'practice') return t + `<div class="hint" style="margin:0 0 14px">👨‍👦 جلسة تدريب يحلّها ابنك بجوارك: اطلب منه أن يشرح لك طريقة تفكيره قبل أن تظهر الإجابة. نتائج التدريب لا تُسجَّل ولا تؤثر في تقريره.</div>` + viewPractice(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
   if (S.tab === 'report') return t + ann + `<div class="card">${profileHTML(p, false)}</div>
     <div class="card no-print"><h3>هل سجّل ابنك في مقياس موهبة؟</h3><div class="row">
@@ -646,7 +689,7 @@ function logout() { db.signOut().catch(() => {}); S.role = null; S.user = null; 
 // ---------------- الأحداث ----------------
 const A = {
   closeModal, print: () => window.print(),
-  tab: el => { S.tab = el.dataset.v; render(); },
+  tab: el => { S.tab = el.dataset.v; S.practice = null; render(); },
   pickRole: el => { S.form.loginRole = el.dataset.v; loginModal(el.dataset.v); },
   scrollRoles: () => $('#roles')?.scrollIntoView({ behavior: 'smooth' }),
   publicGuide: () => { S.form.publicGuide = true; render(); window.scrollTo(0, 0); },
@@ -664,7 +707,7 @@ const A = {
     closeModal(); await loadAll(); render(); toast('يمكن للطالب الآن إعادة الاختبار');
   },
   importCsv: importDialog, doImport, exportCsv, cards: loginCards,
-  aStage: el => { S.form.aStage = el.dataset.v; render(); },
+  aLevel: el => { S.form.aLevel = el.dataset.v; render(); },
   delNom: async el => { await db.deleteNomination({ id: el.dataset.id, studentId: el.dataset.sid }); await loadAll(); render(); },
   saveSettings: async () => {
     S.settings = { ...S.settings, regOpen: $('#sOpen').value, regClose: $('#sClose').value, announcement: $('#sAnn').value.trim() };
@@ -693,6 +736,10 @@ const A = {
     await db.updateStudentFields(st.id, { mawhiba: st.mawhiba }); await loadAll(); toast('تم الحفظ');
   },
   startQuiz,
+  startPractice: el => startPractice(Number(el.dataset.v)),
+  endPractice: () => { S.practice = null; render(); },
+  practiceAnswer: el => { const P = S.practice, q = P.qs[P.idx]; if (P.picked) return; P.picked = el.dataset.v; if (P.picked === q.o[0]) P.score++; render(); },
+  practiceNext: () => { S.practice.idx++; S.practice.picked = null; render(); window.scrollTo(0, 0); },
   answer: el => { const q = S.quiz.qs[S.quiz.idx]; S.quiz.ans[q.id] = el.dataset.v; S.quiz.confirmed = false; if (S.quiz.idx < S.quiz.qs.length - 1) S.quiz.idx++; render(); },
   goto: el => { S.quiz.idx = Number(el.dataset.v); render(); },
   nextQ: () => { S.quiz.idx++; render(); }, prevQ: () => { S.quiz.idx--; render(); },

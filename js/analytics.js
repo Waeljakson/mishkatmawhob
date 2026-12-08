@@ -1,19 +1,37 @@
 // ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
-import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS } from './data.js?v=5';
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf } from './data.js?v=8';
 
 export const AB_KEYS = Object.keys(ABILITIES);
 
-// تصحيح إجابات اختبار: answers = { qid: true/false }
-export function scoreTest(stage, answers) {
-  const scores = {};
+const QMAP = {};
+Object.values(BANK).forEach(list => list.forEach(q => { QMAP[q.id] = q; }));
+export const qById = id => QMAP[id];
+const shuffleArr = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+// سحب اختبار متوازن: لكل قدرة PER_AXIS أسئلة (1 سهل، 2 متوسط، 2 صعب قدر الإمكان)
+export function drawTest(level) {
+  const out = [];
   AB_KEYS.forEach(a => {
-    const qs = BANK[stage].filter(q => q.a === a);
-    const ok = qs.filter(q => answers[q.id]).length;
-    scores[a] = Math.round(ok / qs.length * 100);
+    const pool = BANK[level].filter(q => q.a === a);
+    const want = [[1, 1], [2, 2], [3, 2]], picked = [];
+    want.forEach(([d, n]) => shuffleArr(pool.filter(q => q.d === d)).slice(0, n).forEach(q => picked.push(q)));
+    shuffleArr(pool.filter(q => !picked.includes(q))).slice(0, PER_AXIS - picked.length).forEach(q => picked.push(q));
+    out.push(...picked.slice(0, PER_AXIS));
   });
-  const total = Math.round(Object.values(answers).filter(Boolean).length / BANK[stage].length * 100);
+  return shuffleArr(out);
+}
+
+// تصحيح إجابات اختبار: answers = { qid: true/false } للأسئلة التي ظهرت للطالب
+export function scoreTest(level, answers) {
+  const ids = Object.keys(answers), scores = {};
+  AB_KEYS.forEach(a => {
+    const mine = ids.filter(id => QMAP[id]?.a === a);
+    scores[a] = mine.length ? Math.round(mine.filter(id => answers[id]).length / mine.length * 100) : 0;
+  });
+  const total = ids.length ? Math.round(ids.filter(id => answers[id]).length / ids.length * 100) : 0;
   return { scores, total };
 }
+export const resultLevel = (r, s) => r.level || (s ? levelOf(s.stage, s.grade) : 'L1');
 
 // رتبة مئينية للقيمة داخل مجموعة قيم
 export function percentileRank(value, values) {
@@ -34,14 +52,15 @@ export function buildProfiles(students, results, nominations) {
   students.forEach(s => {
     const r = latest[s.id];
     if (!r) return;
-    if (!byStage[s.stage]) byStage[s.stage] = { total: [], ...Object.fromEntries(AB_KEYS.map(a => [a, []])) };
-    byStage[s.stage].total.push(r.total);
-    AB_KEYS.forEach(a => byStage[s.stage][a].push(r.scores[a]));
+    const L = resultLevel(r, s);
+    if (!byStage[L]) byStage[L] = { total: [], ...Object.fromEntries(AB_KEYS.map(a => [a, []])) };
+    byStage[L].total.push(r.total);
+    AB_KEYS.forEach(a => byStage[L][a].push(r.scores[a]));
   });
 
   return students.map(s => {
     const r = latest[s.id];
-    const pool = byStage[s.stage];
+    const pool = r ? byStage[resultLevel(r, s)] : null;
     const pct = r ? percentileRank(r.total, pool.total) : null;
     const abPct = r ? Object.fromEntries(AB_KEYS.map(a => [a, percentileRank(r.scores[a], pool[a])])) : null;
     const noms = nominations.filter(n => n.studentId === s.id);
@@ -66,7 +85,7 @@ export function buildProfiles(students, results, nominations) {
     if (pct !== null && pct >= 80 && MAWHIBA.supportedGrades.some(g => g.stage === s.stage && g.grade === s.grade)) flags.push({ k: 'supported', t: 'صفه من صفوف الترشيح المدعوم في موهبة' });
     if (abPct) { const top = AB_KEYS.filter(a => abPct[a] >= 90); if (top.length) flags.push({ k: 'ability', t: 'متميز في: ' + top.map(a => ABILITIES[a].short).join('، ') }); }
 
-    return { ...s, result: r, pct, abPct, teacherScore, parentScore, nominations: noms, index, category, flags, testedCount: results.filter(x => x.studentId === s.id).length };
+    return { ...s, level: r ? resultLevel(r, s) : levelOf(s.stage, s.grade), result: r, pct, abPct, teacherScore, parentScore, nominations: noms, index, category, flags, testedCount: results.filter(x => x.studentId === s.id).length };
   });
 }
 
@@ -80,22 +99,26 @@ export const CATEGORY = {
 };
 
 // تحليل الأسئلة: معامل الصعوبة (نسبة الإجابة الصحيحة) ومعامل التمييز (الفئة العليا 27% − الدنيا 27%)
-export function itemAnalysis(stage, results) {
-  const rs = results.filter(r => r.stage === stage);
+// كل طالب يرى عينة من البنك، فيُحسب كل سؤال على من ظهر لهم فقط
+export function itemAnalysis(level, rs) {
   if (rs.length < 4) return { n: rs.length, items: [] };
   const sorted = [...rs].sort((a, b) => b.total - a.total);
   const k = Math.max(1, Math.round(rs.length * 0.27));
   const upper = sorted.slice(0, k), lower = sorted.slice(-k);
-  const p = (grp, id) => grp.filter(r => r.answers[id]).length / grp.length;
-  const items = BANK[stage].map(q => {
-    const diff = p(rs, q.id), disc = p(upper, q.id) - p(lower, q.id);
+  const has = (r, id) => Object.prototype.hasOwnProperty.call(r.answers, id);
+  const p = (grp, id) => { const g = grp.filter(r => has(r, id)); return g.length ? g.filter(r => r.answers[id]).length / g.length : null; };
+  const items = BANK[level].map(q => {
+    const n = rs.filter(r => has(r, q.id)).length;
+    if (n < 3) return { ...q, n, diff: null, disc: null, note: 'بيانات غير كافية' };
+    const diff = p(rs, q.id), pu = p(upper, q.id), pl = p(lower, q.id);
+    const disc = pu !== null && pl !== null ? pu - pl : null;
     let note = 'جيد';
-    if (disc < 0.2) note = 'ضعيف التمييز – يُراجع';
+    if (disc !== null && disc < 0.2) note = 'ضعيف التمييز – يُراجع';
     else if (diff > 0.9) note = 'سهل جدًا';
     else if (diff < 0.15) note = 'صعب جدًا';
-    else if (disc >= 0.4) note = 'ممتاز في التمييز';
-    return { ...q, diff: Math.round(diff * 100), disc: Math.round(disc * 100) / 100, note };
-  });
+    else if (disc !== null && disc >= 0.4) note = 'ممتاز في التمييز';
+    return { ...q, n, diff: Math.round(diff * 100), disc: disc === null ? null : Math.round(disc * 100) / 100, note };
+  }).sort((a, b) => (b.n >= 3) - (a.n >= 3));
   return { n: rs.length, items };
 }
 
@@ -126,10 +149,10 @@ export function demoData() {
       const academicAvg = Math.round(Math.min(100, 70 + R() * 28 + (ability > 0.85 && R() > 0.5 ? -15 : 0)));
       students.push({ id, name: `${NAMES[(n * 7) % NAMES.length]} ${NAMES[(n * 3 + 5) % NAMES.length]} ${FAMS[n % FAMS.length]}`, stage, grade, section: String(1 + (i % 2)), code: makeCode(codes), pin: '123456', academicAvg, mawhiba: { registered: ability > 0.75, score: null } });
       if (R() < 0.85) {
-        const answers = {};
-        BANK[stage].forEach(q => { const prob = 0.25 + ability * 0.7 - (q.d - 2) * 0.15; answers[q.id] = R() < prob; });
-        const { scores, total } = scoreTest(stage, answers);
-        results.push({ id: 'r' + id, studentId: id, stage, date: '2026-11-' + String(10 + (n % 18)).padStart(2, '0'), answers, scores, total, durationSec: Math.round(500 + R() * 700) });
+        const answers = {}, level = levelOf(stage, grade);
+        drawTest(level).forEach(q => { const prob = 0.25 + ability * 0.7 - (q.d - 2) * 0.15; answers[q.id] = R() < prob; });
+        const { scores, total } = scoreTest(level, answers);
+        results.push({ id: 'r' + id, studentId: id, stage, level, date: '2026-11-' + String(10 + (n % 18)).padStart(2, '0'), answers, scores, total, durationSec: Math.round(500 + R() * 700) });
       }
       if (ability > 0.55 && R() < 0.6) {
         const ratings = TEACHER_TRAITS.map(() => Math.max(1, Math.min(4, Math.round(1 + ability * 3 + (R() - 0.5)))));
@@ -148,14 +171,14 @@ export function demoData() {
 // يحسبه المنسق (لأنه الوحيد الذي يرى كل الأقران) ويحفظه داخل سجل الطالب
 export function reportOf(p, stageAvgFn) {
   return { pct: p.pct, abPct: p.abPct, index: p.index, category: p.category, flags: p.flags, teacherScore: p.teacherScore, parentScore: p.parentScore,
-    stageAvg: stageAvgFn(p.stage), resultId: p.result?.id || null };
+    stageAvg: stageAvgFn(p.level), resultId: p.result?.id || null };
 }
 // يبني ملف الطالب لولي الأمر/الطالب من بياناته الخاصة والتقرير المنشور
 export function profileFromOwn(student, results, nominations) {
   const rep = student.report || {};
   const result = latestResult(results, student.id);
   const fresh = result && rep.resultId === result.id;
-  return { ...student, result, nominations, testedCount: results.length,
+  return { ...student, level: result ? resultLevel(result, student) : levelOf(student.stage, student.grade), result, nominations, testedCount: results.length,
     pct: fresh ? rep.pct : null, abPct: fresh ? rep.abPct : null, index: fresh ? rep.index : null,
     category: fresh ? rep.category : (result ? 'review' : (nominations.length ? 'pending' : 'none')),
     flags: fresh ? (rep.flags || []).filter(f => f.k === 'ability' || f.k === 'supported') : [],

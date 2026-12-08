@@ -333,3 +333,7 @@ body.landing .wrap{max-width:none;padding:0}
 .ai-form button{border:0;width:44px;border-radius:14px;color:#fff;font-size:18px;cursor:pointer;background:linear-gradient(135deg,#f5c13b,#f08a24);transform:scaleX(-1)}
 @media (max-width:520px){.ai-fab-t{display:none}.ai-fab{padding:10px}.ai-panel{left:8px;bottom:8px;height:calc(100vh - 16px)}}
 @media print{.ai-fab,.ai-panel{display:none!important}}
+.opt.ok{border-color:var(--g);background:var(--gl);font-weight:800}
+.opt.bad{border-color:var(--r);background:var(--rl)}
+.opt.dim{opacity:.55}
+.opt:disabled{cursor:default;color:var(--ink)}
