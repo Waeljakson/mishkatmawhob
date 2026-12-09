@@ -1,11 +1,11 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=20';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=20';
-import { db, initDB, uid } from './db.js?v=20';
-import { createAssistant } from './assistant.js?v=20';
-import { createQBank } from './qbank.js?v=20';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=20';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=20';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=21';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=21';
+import { db, initDB, uid } from './db.js?v=21';
+import { createAssistant } from './assistant.js?v=21';
+import { createQBank } from './qbank.js?v=21';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=21';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=21';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');

@@ -10,7 +10,7 @@ export const FIREBASE_CONFIG = {
 };
 
 // بريد حساب Google للمنسق (يجب أن يطابق القائمة في firestore.rules)
-export const COORDINATOR_EMAILS = ['waeljaksonstar@gmail.com'];
+export const COORDINATOR_EMAILS = ['waeljaksonstar@gmail.com', 'mmjacob888@gmail.com'];
 
 export const SITE = {
   schoolName: 'مجمع مدارس مشكاة الشعلة الأهلية',
@@ -27,4 +27,4 @@ export const RECAPTCHA_SITE_KEY = '6LdusUIuAAAAACWLudWae_J6Bgtl15oIAuxEn7D_';
 // نماذج Gemini للمساعد الذكي بالترتيب (يُجرّب التالي إن تعذّر الأول)
 export const AI_MODELS = ['gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
 
-export const APP_VERSION = '20';
+export const APP_VERSION = '21';
