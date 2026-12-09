@@ -1,5 +1,5 @@
 // ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
-import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf } from './data.js?v=23';
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=24';
 
 export const AB_KEYS = Object.keys(ABILITIES);
 
@@ -74,7 +74,11 @@ export function buildProfiles(students, results, nominations) {
     const pct = r ? percentileRank(r.total, pool.total) : null;
     const abPct = r ? Object.fromEntries(AB_KEYS.map(a => [a, percentileRank(r.scores[a], pool[a])])) : null;
     const noms = nominations.filter(n => n.studentId === s.id);
-    const tN = noms.filter(n => n.by === 'teacher');
+    const tN = noms.filter(n => n.by === 'teacher' && (!n.domain || n.domain === 'cognitive'));
+    const talents = Object.keys(TALENT_DOMAINS).filter(d => d !== 'cognitive').map(d => {
+      const L = noms.filter(n => n.by === 'teacher' && n.domain === d);
+      return L.length ? { domain: d, score: Math.round(L.reduce((x, n) => x + n.score, 0) / L.length), count: L.length } : null;
+    }).filter(Boolean);
     const pN = noms.filter(n => n.by === 'parent');
     const avg = arr => arr.length ? Math.round(arr.reduce((x, n) => x + n.score, 0) / arr.length) : null;
     const teacherScore = avg(tN), parentScore = avg(pN);
@@ -93,9 +97,10 @@ export function buildProfiles(students, results, nominations) {
     if (pct !== null && pct >= 85 && s.academicAvg && s.academicAvg < 85) flags.push({ k: 'hidden', t: 'موهوب خفي: قدراته عالية ومعدله الدراسي متوسط' });
     if (pct !== null && pct >= 90 && !tN.length) flags.push({ k: 'unnoticed', t: 'أداؤه مرتفع ولم يرشحه أي معلم' });
     if (pct !== null && pct >= 80 && MAWHIBA.supportedGrades.some(g => g.stage === s.stage && g.grade === s.grade)) flags.push({ k: 'supported', t: 'صفه من صفوف الترشيح المدعوم في موهبة' });
+    talents.filter(t => t.score >= 67).forEach(t => flags.push({ k: 'talent', t: `موهبة ${TALENT_DOMAINS[t.domain].name} ${TALENT_DOMAINS[t.domain].ic}` }));
     if (abPct) { const top = AB_KEYS.filter(a => abPct[a] >= 90); if (top.length) flags.push({ k: 'ability', t: 'متميز في: ' + top.map(a => ABILITIES[a].short).join('، ') }); }
 
-    return { ...s, level: r ? resultLevel(r, s) : levelOf(s.stage, s.grade), result: r, pct, abPct, teacherScore, parentScore, nominations: noms, index, category, flags, testedCount: results.filter(x => x.studentId === s.id).length };
+    return { ...s, talents, level: r ? resultLevel(r, s) : levelOf(s.stage, s.grade), result: r, pct, abPct, teacherScore, parentScore, nominations: noms, index, category, flags, testedCount: results.filter(x => x.studentId === s.id).length };
   });
 }
 
@@ -191,6 +196,6 @@ export function profileFromOwn(student, results, nominations) {
   return { ...student, level: result ? resultLevel(result, student) : levelOf(student.stage, student.grade), result, nominations, testedCount: results.length,
     pct: fresh ? rep.pct : null, abPct: fresh ? rep.abPct : null, index: fresh ? rep.index : null,
     category: fresh ? rep.category : (result ? 'review' : (nominations.length ? 'pending' : 'none')),
-    flags: fresh ? (rep.flags || []).filter(f => f.k === 'ability' || f.k === 'supported') : [],
+    flags: fresh ? (rep.flags || []).filter(f => f.k === 'ability' || f.k === 'supported' || f.k === 'talent') : [],
     teacherScore: rep.teacherScore ?? null, parentScore: rep.parentScore ?? null, stageAvg: rep.stageAvg || null };
 }

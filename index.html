@@ -6,11 +6,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0b3d2e">
 <link rel="icon" href="assets/logo.png">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="كشّاف الموهوبين">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>كشّاف الموهوبين | مجمع مدارس مشكاة الشعلة الأهلية</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=23">
+<link rel="stylesheet" href="css/style.css?v=24">
 </head>
 <body>
 <header class="top">
@@ -19,10 +25,11 @@
     <div class="brand"><b id="pName">كشّاف الموهوبين</b><small id="sName"></small></div>
     <span class="sp"></span>
     <div class="who" id="who"></div>
+    <button class="btn ghost sm install-btn" data-act="installApp" title="تثبيت التطبيق">📱</button>
     <button class="btn ghost sm hidden" id="logout">خروج</button>
   </div>
 </header>
 <main class="wrap" id="app"><div class="empty">جارٍ التحميل…</div></main>
-<script type="module" src="js/app.js?v=23"></script>
+<script type="module" src="js/app.js?v=24"></script>
 </body>
 </html>

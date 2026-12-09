@@ -480,3 +480,23 @@ input:focus,select:focus,textarea:focus{box-shadow:0 0 0 4px rgba(31,122,77,.12)
   .rep *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .rt tr,.rk,.rbox,.rend{break-inside:avoid}
 }
+.domains{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}
+.dom{border:2px solid var(--line);background:#fff;border-radius:14px;padding:10px;cursor:pointer;font-family:inherit;font-weight:700;display:flex;align-items:center;gap:8px;transition:.15s}
+.dom span{font-size:22px}
+.dom.on{border-color:var(--g);background:var(--gl);color:var(--em)}
+.flag.talent{background:#f3ecfb;color:#6b3fa0}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px;margin-top:10px}
+.ach{display:flex;gap:10px;border:1px solid var(--line);border-radius:14px;padding:10px 12px;background:#fff}
+.ach.ok{border-color:#b9d8c7;background:linear-gradient(180deg,#f7fcf9,#fff)}
+.ach-ic{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:#fdf5e6;flex:none}
+.ach-b{flex:1;min-width:0}
+.chal h2{color:var(--em)}
+.honor{background:linear-gradient(180deg,#fffaf0,#fff);border-color:#f1dfb5}
+.hlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:6px 18px}
+.hrow{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px dashed #eadfc6}
+.hpos{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#f3efe6;font-weight:800;font-size:13px}
+.hpos.p1,.hpos.p2,.hpos.p3{background:none;font-size:22px}
+.hst{color:#c58b07;font-weight:800;letter-spacing:1px}
+.install-btn{display:none}
+body.can-install .install-btn{display:inline-block}
+@media (display-mode: standalone){.install-btn{display:none!important}}
