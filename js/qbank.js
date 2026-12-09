@@ -1,7 +1,7 @@
 // ===================== بنك الأسئلة: الإدارة والمراجعة =====================
 // المنسق: صلاحيات كاملة. المعلم «مراجع الأسئلة»: يضيف ويقترح تعديلات ويعتمد أو يعيد للتعديل.
 // لا يدخل الاختبارات إلا السؤال «المعتمد».
-import { ABILITIES, LEVELS, BANK } from './data.js?v=24';
+import { ABILITIES, LEVELS, BANK } from './data.js?v=25';
 
 export const QSTATUS = {
   active: { t: 'معتمد', cls: 'b-strong' },
@@ -10,6 +10,23 @@ export const QSTATUS = {
   archived: { t: 'مؤرشف', cls: 'b-none' },
 };
 const DIFF = ['', 'سهل', 'متوسط', 'صعب'];
+export const POOLS = { test: { t: 'اختبار فقط', cls: 'b-strong' }, practice: { t: 'تدريب فقط', cls: 'b-prom' }, both: { t: 'اختبار وتدريب', cls: 'b-reg' } };
+const shuf = a => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [x[i], x[j]] = [x[j], x[i]]; } return x; };
+// النسخ التي يراها الطلاب: أسئلة الاختبار بلا إجابة صحيحة، وأسئلة التدريب بإجابتها وشرحها
+export function pubOps(q, remove) {
+  const live = !remove && q.status === 'active', pool = q.pool || 'both';
+  return [
+    ['qpublic', q.id, live && pool !== 'practice' ? { id: q.id, level: q.level, a: q.a, d: q.d, q: q.q, opts: shuf(q.o) } : null],
+    ['qpractice', q.id, live && pool !== 'test' ? { id: q.id, level: q.level, a: q.a, d: q.d, q: q.q, o: q.o, why: q.why || '' } : null],
+  ];
+}
+// توزيع أولي: نصف كل مجموعة (المستوى × القدرة × الصعوبة) للاختبار والنصف للتدريب
+export function assignPools(list) {
+  const groups = {}, changed = [];
+  list.filter(q => !q.pool).forEach(q => { (groups[q.level + q.a + q.d] = groups[q.level + q.a + q.d] || []).push(q); });
+  Object.values(groups).forEach(g => g.sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })).forEach((q, i) => { q.pool = i % 2 === 0 ? 'test' : 'practice'; changed.push(q); }));
+  return changed;
+}
 const now = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
 
 export function createQBank(h) {
@@ -51,9 +68,9 @@ export function createQBank(h) {
     const shown = list.slice(0, f.qbMore ? 1000 : 80);
     return `
     <div class="row"><div><h1>بنك الأسئلة</h1><p class="sub">${isCoord() ? 'إدارة الأسئلة ومراجعتها. الاختبارات تستخدم الأسئلة «المعتمدة» فقط.' : 'أنت مراجع أسئلة: أضف أسئلة، واقترح تعديلات، وراجع ما ينتظر المراجعة.'}</p></div>
-      <span class="sp"></span><button class="btn" data-act="qbNew">+ إضافة سؤال</button></div>
+      <span class="sp"></span>${isCoord() ? '<button class="btn ghost sm" data-act="qbResync" title="إعادة إنشاء نسخ الطلاب من البنك">🔄 إعادة النشر للطلاب</button>' : ''}<button class="btn" data-act="qbNew">+ إضافة سؤال</button></div>
     <div class="grid g4" style="margin-bottom:16px">
-      ${Object.keys(LEVELS).map((l, i) => `<div class="kpi ${['g', 'b', 'y'][i]}"><div class="v">${cnt(l)}</div><div class="l">معتمد — ${LEVELS[l].name}</div></div>`).join('')}
+      ${Object.keys(LEVELS).map((l, i) => `<div class="kpi ${['g', 'b', 'y'][i]}"><div class="v">${cnt(l)}</div><div class="l">معتمد — ${LEVELS[l].name}<br><small>${Q.filter(q => q.level === l && q.status === 'active' && (q.pool || 'both') !== 'practice').length} للاختبار · ${Q.filter(q => q.level === l && q.status === 'active' && (q.pool || 'both') !== 'test').length} للتدريب</small></div></div>`).join('')}
       <div class="kpi r" style="cursor:pointer" data-act="qbFilterReview"><div class="v">${Q.filter(needsReview).length}</div><div class="l">بانتظار المراجعة ← عرض</div></div>
     </div>
     <div class="card row">
@@ -64,10 +81,10 @@ export function createQBank(h) {
       <select id="qbStatus" style="flex:1"><option value="">كل الحالات</option><option value="review" ${f.qbStatus === 'review' ? 'selected' : ''}>بانتظار المراجعة</option><option value="returned" ${f.qbStatus === 'returned' ? 'selected' : ''}>مُعاد للتعديل</option><option value="active" ${f.qbStatus === 'active' ? 'selected' : ''}>معتمد</option><option value="archived" ${f.qbStatus === 'archived' ? 'selected' : ''}>مؤرشف</option></select>
     </div>
     <p class="muted" style="font-size:13px;margin:-6px 0 8px">${list.length} سؤالًا مطابقًا</p>
-    <div class="tbl"><table><tr><th>المستوى</th><th>السؤال</th><th>الإجابة الصحيحة</th><th>القدرة</th><th>الصعوبة</th><th>الحالة</th><th>آخر تحديث</th><th></th></tr>
+    <div class="tbl"><table><tr><th>المستوى</th><th>السؤال</th><th>الإجابة الصحيحة</th><th>القدرة</th><th>الصعوبة</th><th>الاستخدام</th><th>الحالة</th><th>آخر تحديث</th><th></th></tr>
     ${shown.map(q => { const st = stateOf(q); return `<tr><td>${LEVELS[q.level]?.name.replace('المستوى ', '') || ''}</td><td style="max-width:380px">${esc(q.q.length > 110 ? q.q.slice(0, 110) + '…' : q.q)}</td>
-      <td>${esc(q.o[0])}</td><td>${ABILITIES[q.a]?.short || ''}</td><td>${DIFF[q.d]}</td><td><span class="badge ${st.cls}">${st.t}</span></td>
-      <td class="muted" style="font-size:12.5px;white-space:nowrap">${esc(q.updatedAt || '')}<br>${esc(q.updatedBy || '')}</td><td><button class="btn sec sm" data-act="qbOpen" data-id="${esc(q.id)}">${needsReview(q) ? 'مراجعة' : 'فتح'}</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">لا توجد أسئلة مطابقة</td></tr>'}
+      <td>${esc(q.o[0])}</td><td>${ABILITIES[q.a]?.short || ''}</td><td>${DIFF[q.d]}</td><td><span class="badge ${POOLS[q.pool || 'both'].cls}">${POOLS[q.pool || 'both'].t}</span></td><td><span class="badge ${st.cls}">${st.t}</span></td>
+      <td class="muted" style="font-size:12.5px;white-space:nowrap">${esc(q.updatedAt || '')}<br>${esc(q.updatedBy || '')}</td><td><button class="btn sec sm" data-act="qbOpen" data-id="${esc(q.id)}">${needsReview(q) ? 'مراجعة' : 'فتح'}</button></td></tr>`; }).join('') || '<tr><td colspan="9" class="empty">لا توجد أسئلة مطابقة</td></tr>'}
     </table></div>
     ${list.length > shown.length ? `<div class="center" style="margin-top:12px"><button class="btn ghost" data-act="qbMore">عرض كل الأسئلة (${list.length})</button></div>` : ''}`;
   }
@@ -78,6 +95,8 @@ export function createQBank(h) {
       <div class="grid g3"><div class="field"><label>المستوى</label><select name="level">${Object.entries(LEVELS).map(([k, x]) => `<option value="${k}" ${v.level === k ? 'selected' : ''}>${x.name}</option>`).join('')}</select></div>
       <div class="field"><label>القدرة</label><select name="a">${Object.entries(ABILITIES).map(([k, x]) => `<option value="${k}" ${v.a === k ? 'selected' : ''}>${x.name}</option>`).join('')}</select></div>
       <div class="field"><label>الصعوبة</label><select name="d">${[1, 2, 3].map(d => `<option value="${d}" ${Number(v.d) === d ? 'selected' : ''}>${DIFF[d]}</option>`).join('')}</select></div></div>
+      <div class="field"><label>الاستخدام</label><select name="pool">${Object.entries(POOLS).map(([k, x]) => `<option value="${k}" ${(v.pool || 'test') === k ? 'selected' : ''}>${x.t}</option>`).join('')}</select>
+        <p class="muted" style="font-size:12px;margin:4px 0 0">«اختبار فقط» لا تظهر إجابته للطلاب أبدًا. «تدريب» تظهر إجابته وشرحه في التدريب الحر، فلا يصلح لكشف حقيقي.</p></div>
       <div class="field"><label>نص السؤال</label><textarea name="q" rows="3" required>${esc(v.q)}</textarea></div>
       <div class="field"><label>✅ الإجابة الصحيحة</label><input name="o0" required value="${esc(v.o[0])}" style="border-color:#9fd0b4;background:#f4fbf7"></div>
       <div class="grid g3">${[1, 2, 3].map(i => `<div class="field"><label>خيار خاطئ ${i}</label><input name="o${i}" required value="${esc(v.o[i] || '')}"></div>`).join('')}</div>
@@ -117,7 +136,7 @@ export function createQBank(h) {
   async function save(e) {
     e.preventDefault();
     const fd = new FormData(e.target), id = e.target.dataset.id, mode = e.submitter?.value || 'review';
-    const v = { level: fd.get('level'), a: fd.get('a'), d: Number(fd.get('d')), q: fd.get('q').trim(), o: [0, 1, 2, 3].map(i => fd.get('o' + i).trim()), why: fd.get('why').trim() };
+    const v = { level: fd.get('level'), a: fd.get('a'), d: Number(fd.get('d')), pool: fd.get('pool') || 'test', q: fd.get('q').trim(), o: [0, 1, 2, 3].map(i => fd.get('o' + i).trim()), why: fd.get('why').trim() };
     const note = fd.get('note').trim();
     if (new Set(v.o).size < 4) return h.toast('يجب أن تكون الخيارات الأربعة مختلفة');
     const old = (S.questions || []).find(x => x.id === id);
@@ -136,7 +155,7 @@ export function createQBank(h) {
       q.history = [...(old.history || []), { by: who(), at: now(), action: 'تعديل وإعادة إرسال للمراجعة', note }];
     }
     q.updatedAt = now(); q.updatedBy = who();
-    await h.db.putQuestion(q); h.closeModal(); await h.reload(); h.toast(mode === 'publish' ? 'تم الحفظ والنشر' : 'أُرسل السؤال للمراجعة');
+    await h.db.putQuestion(q); await h.db.syncPub(pubOps(q)); h.closeModal(); await h.reload(); h.toast(mode === 'publish' ? 'تم الحفظ والنشر' : 'أُرسل السؤال للمراجعة');
   }
 
   async function decide(id, approve) {
@@ -149,7 +168,7 @@ export function createQBank(h) {
     } else q.status = approve ? 'active' : 'returned';
     q.history = [...(q.history || []), { by: who(), at: now(), action: approve ? 'اعتماد' : 'إعادة للتعديل', note }];
     q.updatedAt = now(); q.updatedBy = who();
-    await h.db.putQuestion(q); h.closeModal(); await h.reload(); h.toast(approve ? 'تم اعتماد السؤال' : 'أُعيد السؤال للتعديل');
+    await h.db.putQuestion(q); await h.db.syncPub(pubOps(q)); h.closeModal(); await h.reload(); h.toast(approve ? 'تم اعتماد السؤال' : 'أُعيد السؤال للتعديل');
   }
 
   async function migrate() {
@@ -172,14 +191,25 @@ export function createQBank(h) {
     qbArchive: async el => {
       const q = { ...S.questions.find(x => x.id === el.dataset.id), status: el.dataset.v, updatedAt: now(), updatedBy: who() };
       q.history = [...(q.history || []), { by: who(), at: now(), action: el.dataset.v === 'archived' ? 'أرشفة' : 'استعادة' }];
-      await h.db.putQuestion(q); h.closeModal(); await h.reload(); h.toast('تم');
+      await h.db.putQuestion(q); await h.db.syncPub(pubOps(q)); h.closeModal(); await h.reload(); h.toast('تم');
     },
     qbDelete: async el => {
       if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'اضغط مرة أخرى للتأكيد'; return; }
-      await h.db.deleteQuestion(el.dataset.id); h.closeModal(); await h.reload(); h.toast('تم حذف السؤال');
+      await h.db.deleteQuestion(el.dataset.id); await h.db.syncPub(pubOps({ id: el.dataset.id }, true)); h.closeModal(); await h.reload(); h.toast('تم حذف السؤال');
     },
+    qbResync: async el => { el.disabled = true; el.textContent = 'جارٍ النشر…'; await syncAll(); el.disabled = false; el.textContent = '🔄 إعادة النشر للطلاب'; h.toast('أُعيد نشر الأسئلة للطلاب'); },
     qbFilterReview: () => { S.form.qbStatus = 'review'; h.render(); },
     qbMore: () => { S.form.qbMore = true; h.render(); },
   };
-  return { view, save, actions, canUse, migrate, filterIds: ['qbLevel', 'qbAxis', 'qbD', 'qbStatus'] };
+  // مزامنة كاملة: توزيع الاستخدام للأسئلة التي ليس لها توزيع، ثم إعادة بناء نسخ الطلاب وحذف الزائد
+  async function syncAll() {
+    const Q = S.questions || [];
+    const changed = assignPools(Q);
+    if (changed.length) await h.db.putQuestions(changed);
+    const ids = new Set(Q.map(q => q.id));
+    const extra = [];
+    for (const kind of ['qpublic', 'qpractice']) { try { (await h.db.listPub(kind)).filter(x => !ids.has(x.id)).forEach(x => extra.push([kind, x.id, null])); } catch (e) { /* */ } }
+    await h.db.syncPub([...Q.flatMap(q => pubOps(q)), ...extra]);
+  }
+  return { view, save, actions, canUse, migrate, syncAll, filterIds: ['qbLevel', 'qbAxis', 'qbD', 'qbStatus'] };
 }

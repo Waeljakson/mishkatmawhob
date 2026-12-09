@@ -1,16 +1,16 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=24';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=24';
-import { db, initDB, uid } from './db.js?v=24';
-import { createAssistant } from './assistant.js?v=24';
-import { createQBank } from './qbank.js?v=24';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=24';
-import { createWhatsApp } from './whatsapp.js?v=24';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=24';
-import { buildReport } from './report.js?v=24';
-import { createAchievements } from './achievements.js?v=24';
-import { createChallenges } from './challenges.js?v=24';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=24';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=25';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=25';
+import { db, initDB, uid } from './db.js?v=25';
+import { createAssistant } from './assistant.js?v=25';
+import { createQBank } from './qbank.js?v=25';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=25';
+import { createWhatsApp } from './whatsapp.js?v=25';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=25';
+import { buildReport } from './report.js?v=25';
+import { createAchievements } from './achievements.js?v=25';
+import { createChallenges } from './challenges.js?v=25';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=25';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -50,14 +50,29 @@ const shuffle = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i
 
 async function loadQuestions() {
   try {
-    if (S.role === 'coordinator' || (S.role === 'teacher' && S.user?.canReview)) {
+    if (S.role === 'coordinator' || S.role === 'teacher') {
+      // الطاقم يقرأ البنك الكامل بالمفاتيح (لا يقرؤه الطلاب)
       S.questions = await db.listQuestions(true);
-      // أول دخول للمنسق: تُنقل أسئلة البنك الأساسي تلقائيًا إلى قاعدة البيانات وكلها معتمدة
       S.qbError = null;
       if (!S.questions.length && S.role === 'coordinator') { await qb.migrate(); S.questions = await db.listQuestions(true); }
-      setBank(S.questions.filter(q => q.status === 'active'), S.questions);
+      if (S.role === 'coordinator' && S.questions.length && S.settings.pubSync !== 2) {
+        await qb.syncAll(); S.questions = await db.listQuestions(true);
+        S.settings = { ...S.settings, pubSync: 2 }; await db.saveSettings(S.settings);
+      }
+      setBank(S.questions.filter(q => q.status === 'active' && (q.pool || 'both') !== 'practice'), S.questions);
     }
-    else if (S.role) { S.questions = null; setBank(await db.listQuestions(false)); }
+    else if (S.role) {
+      // الطالب وولي الأمر: أسئلة الاختبار بلا إجابات، وأسئلة التدريب منفصلة
+      S.questions = null;
+      [S.testPub, S.practicePub] = await Promise.all([db.listPub('qpublic'), db.listPub('qpractice')]);
+      if (!S.testPub.length && BANK.L1.length) { // تجربة محلية فقط
+        const all = Object.entries(BANK).flatMap(([level, l]) => l.map(q => ({ ...q, level })));
+        qb.assignPools(all.map(q => ({ ...q }))).forEach((q, i) => { all[i].pool = q.pool; });
+        S.testPub = all.filter(q => q.pool === 'test').map(q => ({ ...q, opts: q.o, o: undefined }));
+        S.practicePub = all.filter(q => q.pool === 'practice');
+      }
+      setBank(S.testPub, [...S.testPub, ...S.practicePub]);
+    }
   } catch (e) {
     console.warn('questions', e); setBank(null);
     if (S.role === 'coordinator' || S.role === 'teacher') S.qbError = (e.code || '') + ' ' + (e.message || e);
@@ -79,22 +94,38 @@ async function loadAll() {
   if (S.role === 'parent' || S.role === 'student') {
     const d = await db.loadStudent(S.user.id);
     S.allResults = d ? d.results : [];
-    S.students = d ? [d.student] : []; S.results = S.allResults.filter(isCur); S.nominations = d ? d.nominations.filter(isCur) : [];
+    const curAll = S.allResults.filter(isCur);
+    S.students = d ? [d.student] : []; S.results = curAll.filter(r => r.status !== 'pending'); S.nominations = d ? d.nominations.filter(isCur) : [];
     S.achievements = d ? (d.achievements || []) : [];
-    S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults), achievements: S.achievements }] : [];
+    S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults.filter(r => r.status !== 'pending')), achievements: S.achievements, testedCount: curAll.length, pending: curAll.some(r => r.status === 'pending') }] : [];
     return;
   }
   if (!S.role) { S.students = S.results = S.nominations = S.profiles = []; return; }
   // تثبيت العام الدراسي في الإعدادات حتى لا يتغير تلقائيًا مع رأس السنة الهجرية
   if (S.role === 'coordinator' && !S.settings.currentYear) { S.settings = { ...S.settings, currentYear: String(hijriYear()) }; try { await db.saveSettings(S.settings); } catch (e) { console.warn(e); } }
   ({ students: S.students, results: S.allResults, nominations: S.allNominations } = await db.loadAll());
-  S.results = S.allResults.filter(isCur); S.nominations = S.allNominations.filter(isCur);
+  await gradePending();
+  S.pendingAll = S.allResults.filter(r => r.status === 'pending');
+  S.results = S.allResults.filter(r => isCur(r) && r.status !== 'pending'); S.nominations = S.allNominations.filter(isCur);
   try { S.achievements = await db.listAchievements(); } catch (e) { console.warn('achievements', e); S.achievements = []; }
   S.profiles = buildProfiles(S.students, S.results, S.nominations).map(p => ({ ...p, history: historyOf(p.id, S.allResults), achievements: S.achievements.filter(a => a.studentId === p.id) }));
   if (S.role === 'coordinator') {
     await publishReports();
     try { S.programs = await db.listPrograms(); } catch (e) { console.warn('programs', e); S.programs = []; }
     try { [S.challenges, S.answers, S.honor] = await Promise.all([db.listChallenges(), db.listAnswers(), db.getSetting('honor')]); } catch (e) { console.warn('challenges', e); S.challenges = S.challenges || []; S.answers = S.answers || []; }
+  }
+}
+// المصحّح: يعمل في متصفح أي منسق أو معلم عند دخوله، لأن مفاتيح الإجابات لا تصل إلى الطلاب
+async function gradePending() {
+  const pend = (S.allResults || []).filter(r => r.status === 'pending');
+  for (const r of pend) {
+    const ids = r.qids || Object.keys(r.picks || {});
+    if (!ids.length || ids.some(id => !qById(id)?.o)) continue; // سؤال غير متاح للمصحّح
+    const answers = {}, review = {};
+    ids.forEach(id => { const q = qById(id), pick = r.picks?.[id] || ''; answers[id] = pick === q.o[0]; if (!answers[id]) review[id] = { q: q.q, c: q.o[0], why: q.why || '', pick }; });
+    const { scores, total } = scoreTest(r.level, answers);
+    const fields = { status: 'graded', answers, scores, total, review, gradedAt: new Date().toISOString().slice(0, 10) };
+    try { await db.updateResult(r, fields); Object.assign(r, fields); } catch (e) { console.warn('grade', e); }
   }
 }
 // المنسق ينشر التقرير المحسوب داخل سجل كل طالب ليراه ولي الأمر (لا يرى ولي الأمر بيانات الأقران)
@@ -743,7 +774,7 @@ function viewTeacher() {
 // ---------------- الطالب ----------------
 function reviewHTML(r) {
   if (!r.picks) return '';
-  const wrong = Object.keys(r.answers).filter(id => !r.answers[id]).map(qById).filter(Boolean);
+  const wrong = r.review ? Object.entries(r.review).map(([id, x]) => ({ id, q: x.q, o: [x.c], why: x.why })) : Object.keys(r.answers || {}).filter(id => !r.answers[id]).map(qById).filter(q => q && q.o);
   if (!wrong.length) return `<div class="card"><h3>🏆 مراجعة إجاباتك</h3><p>أجبت عن جميع الأسئلة إجابة صحيحة. ممتاز!</p></div>`;
   return `<div class="card"><h3>📝 راجع أخطاءك وتعلّم منها (${wrong.length})</h3>
     ${wrong.map(q => `<details><summary>${esc(q.q)}</summary>
@@ -782,11 +813,11 @@ function viewStudent() {
       <div style="font-size:46px">🧠</div><h1>أهلًا ${esc(p.name.split(' ')[0])}!</h1>
       <p>اختبار القدرات التجريبي — <b>${LEVELS[L].name}</b> (${LEVELS[L].desc}): <b>${n} سؤالًا</b> في <b>${TEST_MINUTES[L]} دقيقة</b>، ويقيس أربع قدرات: ${AB_KEYS.map(a => ABILITIES[a].short).join('، ')}.</p>
       <p class="muted">ركّز واقرأ كل سؤال جيدًا. يمكنك التنقل بين الأسئلة وتغيير إجابتك قبل التسليم. وإن أردت الاستعداد أولًا فجرّب «التدريب الحر».</p>
-      ${p.testedCount ? `<p class="elig ok">أدّيت الاختبار بتاريخ ${esc(p.result.date)}. شاهد نتيجتك في تبويب «نتيجتي». لإعادته، اطلب ذلك من منسق الموهوبين.</p>` : `<button class="btn big" data-act="startQuiz">ابدأ الاختبار</button>`}
+      ${p.pending && !p.result ? `<p class="elig ok">⏳ تم تسليم اختبارك بنجاح. تظهر النتيجة بعد التصحيح في تبويب «نتيجتي».</p>` : p.testedCount ? `<p class="elig ok">أدّيت الاختبار بتاريخ ${esc(p.result?.date || '')}. شاهد نتيجتك في تبويب «نتيجتي». لإعادته، اطلب ذلك من منسق الموهوبين.</p>` : `<button class="btn big" data-act="startQuiz">ابدأ الاختبار</button>`}
     </div>`;
   }
   if (S.tab === 'result') {
-    if (!p.result) return t + `<div class="card empty">لم تؤدِّ الاختبار بعد.</div>`;
+    if (!p.result) return t + (p.pending ? `<div class="card center"><h2>⏳ تم استلام إجاباتك</h2><p>يُصحَّح الاختبار تلقائيًا عند دخول منسق الموهوبين أو أحد المعلمين، ثم تظهر نتيجتك وتحليل قدراتك هنا.</p></div>` : `<div class="card empty">لم تؤدِّ الاختبار بعد.</div>`);
     const r = p.result, top = [...AB_KEYS].sort((a, b) => r.scores[b] - r.scores[a]);
     return t + `<div class="grid g2"><div class="card center"><h2>نتيجتك: ${r.total}%</h2>${radar(r.scores, 260)}</div>
       <div class="card"><h3>قدراتك</h3>${abilityBars(r.scores)}
@@ -798,13 +829,15 @@ function viewStudent() {
 }
 function startPractice(d) {
   const p = prof(S.user.id), level = p.level || levelOf(p.stage, p.grade);
-  const pool = getBank()[level].filter(q => !d || q.d === d);
+  const pool = (S.practicePub || []).filter(q => q.level === level && (!d || q.d === d));
+  if (!pool.length) return toast('لا توجد أسئلة تدريب لهذا الاختيار بعد.');
   S.practice = { d, qs: shuffle(pool).slice(0, 10).map(q => ({ ...q, opts: shuffle(q.o) })), idx: 0, score: 0, picked: null };
   render();
 }
 function startQuiz() {
   const p = prof(S.user.id), level = levelOf(p.stage, p.grade);
-  const qs = drawTest(level).map(q => ({ ...q, opts: shuffle(q.o) }));
+  const qs = drawTest(level).map(q => ({ ...q, opts: shuffle(q.opts || q.o) }));
+  if (qs.length < AB_KEYS.length * PER_AXIS) return toast('أسئلة الاختبار غير متاحة الآن. أبلغ منسق الموهوبين.');
   S.quiz = { level, stage: p.stage, qs, idx: 0, ans: {}, end: Date.now() + TEST_MINUTES[level] * 60000, start: Date.now() };
   render(); tick();
 }
@@ -836,11 +869,12 @@ async function finishQuiz(auto) {
   const left = Q.qs.length - Object.keys(Q.ans).length;
   if (!auto && left && !confirmInline(left)) return;
   clearInterval(timerId);
-  const answers = {}, picks = {}; Q.qs.forEach(q => { answers[q.id] = Q.ans[q.id] === q.o[0]; if (Q.ans[q.id]) picks[q.id] = Q.ans[q.id]; });
-  const { scores, total } = scoreTest(Q.level, answers);
-  await db.addResult({ studentId: S.user.id, stage: Q.stage, level: Q.level, year: curYear(), picks, date: new Date().toISOString().slice(0, 10), answers, scores, total, durationSec: Math.round((Date.now() - Q.start) / 1000) });
+  // يُرسل اختيارات الطالب فقط، ويُصحَّح الاختبار لاحقًا في متصفح الطاقم
+  const picks = {}; Q.qs.forEach(q => { if (Q.ans[q.id]) picks[q.id] = Q.ans[q.id]; });
+  try { await db.addResult({ studentId: S.user.id, stage: Q.stage, level: Q.level, year: curYear(), status: 'pending', qids: Q.qs.map(q => q.id), picks, date: new Date().toISOString().slice(0, 10), durationSec: Math.round((Date.now() - Q.start) / 1000) }); }
+  catch (e) { console.error(e); return toast('تعذر التسليم، تحقق من الاتصال ثم اضغط «تسليم» مرة أخرى'); }
   S.quiz = null; S.tab = 'result'; await loadAll(); render();
-  toast(auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار');
+  toast(auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار ✓');
 }
 // تأكيد دون نوافذ المتصفح المنبثقة
 function confirmInline(left) {

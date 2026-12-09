@@ -7,7 +7,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=24';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=25';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -20,9 +20,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'kashaf_db_v3';
 let mem = null;
 const L = () => {
-  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; return mem; }
+  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; return mem; }
   try { mem = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { mem = null; }
-  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; return mem;
+  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; return mem;
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* يبقى في الذاكرة */ } };
 
@@ -70,6 +70,10 @@ const local = {
   async listAnswers() { return Object.values(L().answers); },
   async putAnswer(a) { a.id = a.challengeId + '_' + a.studentKey; L().answers[a.id] = a; save(); },
   async getAnswer(cid, key) { return L().answers[cid + '_' + key] || null; },
+  // نسخ الطلاب من البنك: qpublic بلا إجابات (للاختبار)، وqpractice بالإجابات والشرح (للتدريب)
+  async listPub(kind) { return Object.values(L()[kind]); },
+  async syncPub(ops) { ops.forEach(([kind, id, data]) => { if (data === null) delete L()[kind][id]; else L()[kind][id] = data; }); save(); },
+  async updateResult(r, fields) { Object.assign(L().results[r.id], fields); save(); },
   async getSetting(id) { return (L().settingsX || {})[id] || null; },
   async putSetting(id, data) { L().settingsX = L().settingsX || {}; L().settingsX[id] = data; save(); },
   // الإعدادات والمعلمون
@@ -191,6 +195,9 @@ async function makeFirebase() {
     async putChallenge(c) { c.id = c.id || uid(); await F.setDoc(doc('challenges', c.id), JSON.parse(JSON.stringify(c))); },
     async deleteChallenge(id) { const an = await all(F.collection(fs, 'challenges', id, 'answers')).catch(() => []); await batchWrite([...an.map(a => [doc('challenges', id, 'answers', a.id), null]), [doc('challenges', id), null]]); },
     async listAnswers() { return all(F.collectionGroup(fs, 'answers')); },
+    async listPub(kind) { return all(F.collection(fs, kind)); },
+    async syncPub(ops) { await batchWrite(ops.map(([kind, id, data]) => [doc(kind, id), data === null ? null : JSON.parse(JSON.stringify(data))])); },
+    async updateResult(r, fields) { await F.updateDoc(doc('students', r.studentId, 'results', r.id), JSON.parse(JSON.stringify(fields))); },
     async getSetting(id) { const d = await F.getDoc(doc('settings', id)).catch(() => null); return d && d.exists() ? d.data() : null; },
     async putSetting(id, data) { await F.setDoc(doc('settings', id), JSON.parse(JSON.stringify(data))); },
     async getAnswer(cid, key) { const d = await F.getDoc(doc('challenges', cid, 'answers', key)); return d.exists() ? { ...d.data(), id: d.id } : null; },

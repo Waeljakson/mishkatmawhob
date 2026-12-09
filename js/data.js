@@ -27,7 +27,11 @@ export function levelOf(stage, grade) {
 }
 export const TEST_MINUTES = { L1: 25, L2: 25, L3: 25 };
 export const PER_AXIS = 5; // 5 أسئلة لكل قدرة = 20 سؤالًا في الاختبار
-export { BANK } from './bank.js?v=24';
+import { BANK as PUBLIC_BANK } from './bank.js?v=25';
+// للتجربة على جهاز المطوّر فقط: بنك محلي غير مرفوع على GitHub
+let LOCAL_BANK = null;
+if (['localhost', '127.0.0.1'].includes(location.hostname)) { try { LOCAL_BANK = (await import('./bank.local.js')).BANK; } catch (e) { /* غير موجود */ } }
+export const BANK = LOCAL_BANK || PUBLIC_BANK;
 
 // قائمة سمات يملؤها المعلم (تقدير 1–4)
 export const TEACHER_TRAITS = [

@@ -11,11 +11,14 @@ service cloud.firestore {
     match /settings/{id} { allow read: if true; allow write: if isCoord(); }
     match /staff/{em} { allow read: if isCoord() || (signedIn() && em == email()); allow write: if isCoord(); }
     match /questions/{qid} {
-      allow read: if isStaff() || resource.data.status == 'active';
+      allow read: if isStaff();
       allow create: if isCoord() || (isReviewer() && request.resource.data.status == 'pending');
       allow update: if isCoord() || isReviewer();
       allow delete: if isCoord();
     }
+    // نسخ الطلاب: أسئلة الاختبار بلا إجابات، وأسئلة التدريب (منفصلة عن أسئلة الاختبار)
+    match /qpublic/{qid} { allow read: if true; allow write: if isCoord() || isReviewer(); }
+    match /qpractice/{qid} { allow read: if true; allow write: if isCoord() || isReviewer(); }
     match /programs/{pid} { allow read: if isStaff(); allow write: if isCoord(); }
     match /challenges/{cid} {
       allow read: if true;
@@ -44,7 +47,14 @@ service cloud.firestore {
 
       match /results/{rid} {
         allow read: if true;
-        allow create: if request.resource.data.studentId == key;
+        // الطالب يرسل اختياراته فقط، والتصحيح يتم في متصفح الطاقم
+        allow create: if request.resource.data.studentId == key
+          && request.resource.data.status == 'pending'
+          && !request.resource.data.keys().hasAny(['total', 'scores', 'answers', 'review', 'gradedAt'])
+          && exists(/databases/$(database)/documents/students/$(key));
+        allow update: if isStaff() && resource.data.status == 'pending' && request.resource.data.status == 'graded'
+          && request.resource.data.studentId == resource.data.studentId
+          && request.resource.data.picks == resource.data.picks;
         allow delete: if isCoord();
       }
       match /achievements/{aid} {
