@@ -1,13 +1,14 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=22';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=22';
-import { db, initDB, uid } from './db.js?v=22';
-import { createAssistant } from './assistant.js?v=22';
-import { createQBank } from './qbank.js?v=22';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=22';
-import { createWhatsApp } from './whatsapp.js?v=22';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=22';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=22';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=23';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=23';
+import { db, initDB, uid } from './db.js?v=23';
+import { createAssistant } from './assistant.js?v=23';
+import { createQBank } from './qbank.js?v=23';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=23';
+import { createWhatsApp } from './whatsapp.js?v=23';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=23';
+import { buildReport } from './report.js?v=23';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=23';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -387,7 +388,7 @@ function coordDash() {
       <p style="margin:0">مرشحون أقوياء: <b>${ps.filter(p => p.category === 'strong').length}</b> · واعدون: <b>${ps.filter(p => p.category === 'promising').length}</b></p></div>`;
   }).join('');
   return `
-  <h1>لوحة المؤشرات</h1><p class="sub">صورة شاملة لاكتشاف الموهوبين في المراحل الثلاث.</p>
+  <div class="row"><div><h1>لوحة المؤشرات</h1><p class="sub">صورة شاملة لاكتشاف الموهوبين في المراحل الثلاث.</p></div><span class="sp"></span><button class="btn gold" data-act="openReport">📄 تقرير الإدارة</button></div>
   <div class="grid g4" style="margin-bottom:16px">
     <div class="kpi"><div class="v">${P.length}</div><div class="l">طالب في المنصة</div></div>
     <div class="kpi b"><div class="v">${tested.length}</div><div class="l">أدّوا الاختبار التجريبي (${P.length ? Math.round(tested.length / P.length * 100) : 0}%)</div></div>
@@ -808,6 +809,11 @@ function logout() { db.signOut().catch(() => {}); S.role = null; S.user = null; 
 // ---------------- الأحداث ----------------
 const A = {
   closeModal, print: () => window.print(),
+  openReport: () => {
+    modal(`<div class="row no-print" style="margin-left:40px;margin-bottom:12px"><h2 style="margin:0">📄 تقرير الإدارة</h2><span class="sp"></span><button class="btn" data-act="print">🖨️ طباعة / حفظ PDF</button></div>
+      <p class="muted no-print" style="font-size:13px;margin-top:0">لحفظه ملف PDF: اضغط «طباعة» ثم اختر «حفظ بتنسيق PDF» من قائمة الطابعة، وفعّل «رسومات الخلفية».</p>` + buildReport(S, { esc, CATEGORY, stageName }));
+    document.querySelector('#modal .box').classList.add('wide');
+  },
   tab: el => { S.tab = el.dataset.v; S.practice = null; render(); },
   pickRole: el => { S.form.loginRole = el.dataset.v; loginModal(el.dataset.v); },
   scrollRoles: () => $('#roles')?.scrollIntoView({ behavior: 'smooth' }),
