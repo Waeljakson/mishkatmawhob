@@ -27,7 +27,7 @@ export function levelOf(stage, grade) {
 }
 export const TEST_MINUTES = { L1: 25, L2: 25, L3: 25 };
 export const PER_AXIS = 5; // 5 أسئلة لكل قدرة = 20 سؤالًا في الاختبار
-export { BANK } from './bank.js?v=21';
+export { BANK } from './bank.js?v=22';
 
 // قائمة سمات يملؤها المعلم (تقدير 1–4)
 export const TEACHER_TRAITS = [

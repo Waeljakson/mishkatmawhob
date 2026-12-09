@@ -7,7 +7,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=21';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=22';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -20,9 +20,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'kashaf_db_v3';
 let mem = null;
 const L = () => {
-  if (mem) { mem.questions = mem.questions || {}; return mem; }
+  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; return mem; }
   try { mem = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { mem = null; }
-  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; return mem;
+  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; return mem;
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* يبقى في الذاكرة */ } };
 
@@ -57,6 +57,10 @@ const local = {
   async putNomination(n) { n.id = n.id || uid(); L().nominations[n.id] = n; save(); },
   async deleteNomination(n) { delete L().nominations[n.id]; save(); },
   async saveReports(map) { Object.entries(map).forEach(([id, rep]) => { if (L().students[id]) L().students[id].report = rep; }); save(); },
+  async updateMany(map) { Object.entries(map).forEach(([id, f]) => { if (L().students[id]) Object.assign(L().students[id], f); }); save(); },
+  async listPrograms() { return Object.values(L().programs); },
+  async putProgram(p) { p.id = p.id || uid(); L().programs[p.id] = p; save(); },
+  async deleteProgram(id) { delete L().programs[id]; save(); },
   // الإعدادات والمعلمون
   async getSettings() { return L().settings || {}; },
   async saveSettings(s) { L().settings = s; save(); },
@@ -162,6 +166,13 @@ async function makeFirebase() {
     async getSettings() { const d = await F.getDoc(doc('settings', 'main')).catch(() => null); return d && d.exists() ? d.data() : {}; },
     async saveSettings(s) { await F.setDoc(doc('settings', 'main'), s); },
     async listStaff() { return all(F.collection(fs, 'staff')); },
+    async updateMany(map) {
+      const e = Object.entries(map);
+      for (let i = 0; i < e.length; i += 450) { const b = F.writeBatch(fs); e.slice(i, i + 450).forEach(([id, f]) => b.update(doc('students', id), JSON.parse(JSON.stringify(f)))); await b.commit(); }
+    },
+    async listPrograms() { return all(F.collection(fs, 'programs')); },
+    async putProgram(p) { p.id = p.id || uid(); await F.setDoc(doc('programs', p.id), JSON.parse(JSON.stringify(p))); },
+    async deleteProgram(id) { await F.deleteDoc(doc('programs', id)); },
     async addStaff(email, name) { await F.setDoc(doc('staff', email.toLowerCase()), { email: email.toLowerCase(), name, added: today() }); },
     async removeStaff(email) { await F.deleteDoc(doc('staff', email)); },
     async setStaffReview(email, v) { await F.updateDoc(doc('staff', email), { canReview: v }); },

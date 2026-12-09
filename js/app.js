@@ -1,11 +1,13 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=21';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=21';
-import { db, initDB, uid } from './db.js?v=21';
-import { createAssistant } from './assistant.js?v=21';
-import { createQBank } from './qbank.js?v=21';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=21';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=21';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=22';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=22';
+import { db, initDB, uid } from './db.js?v=22';
+import { createAssistant } from './assistant.js?v=22';
+import { createQBank } from './qbank.js?v=22';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=22';
+import { createWhatsApp } from './whatsapp.js?v=22';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=22';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=22';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -18,6 +20,7 @@ let timerId = null;
 
 // ---------------- أدوات عامة ----------------
 function toast(msg) {
+  document.querySelectorAll('.toast').forEach(x => x.remove());
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
   setTimeout(() => t.remove(), 2600);
 }
@@ -69,7 +72,7 @@ async function loadAll() {
   if (!S.role) { S.students = S.results = S.nominations = S.profiles = []; return; }
   ({ students: S.students, results: S.results, nominations: S.nominations } = await db.loadAll());
   S.profiles = buildProfiles(S.students, S.results, S.nominations);
-  if (S.role === 'coordinator') await publishReports();
+  if (S.role === 'coordinator') { await publishReports(); try { S.programs = await db.listPrograms(); } catch (e) { console.warn('programs', e); S.programs = []; } }
 }
 // المنسق ينشر التقرير المحسوب داخل سجل كل طالب ليراه ولي الأمر (لا يرى ولي الأمر بيانات الأقران)
 async function publishReports() {
@@ -358,17 +361,18 @@ function profileHTML(p, coord) {
   <div class="card"><h3>الترشيحات (${p.nominations.length})</h3>
     ${p.nominations.length ? p.nominations.map(n => `<div class="note"><span>${n.by === 'teacher' ? '📋' : '👨‍👦'}</span><span><b>${esc(n.byName)}</b> — تقدير ${n.score}/100 — ${esc(n.date)}${n.note ? `<br><span class="muted">${esc(n.note)}</span>` : ''}</span></div>`).join('') : '<p class="muted">لا توجد ترشيحات.</p>'}
   </div>
+  ${studentProgramsHTML(p, esc)}
   <div class="card"><h3>موهبة</h3><p style="margin:0">${p.mawhiba?.registered ? '✅ مسجّل في المقياس' : '⬜ لم يُسجَّل بعد'}${p.mawhiba?.score ? ` — الدرجة: <b>${esc(p.mawhiba.score)}</b>` : ''}</p></div>
   <div class="row no-print"><button class="btn sec" data-act="print">🖨️ طباعة التقرير</button>
-    ${coord ? `<span class="sp"></span><button class="btn ghost sm" data-act="editStudent" data-id="${p.id}">تعديل البيانات</button>
+    ${coord ? `<button class="btn sec" data-act="waOne" data-id="${p.id}">💬 واتساب لولي الأمر</button><span class="sp"></span><button class="btn ghost sm" data-act="editStudent" data-id="${p.id}">تعديل البيانات</button>
     ${p.testedCount ? `<button class="btn ghost sm" data-act="resetTest" data-id="${p.id}">السماح بإعادة الاختبار</button>` : ''}
     <button class="btn red sm" data-act="delStudent" data-id="${p.id}">حذف الطالب</button>` : ''}</div>`;
 }
 
 // ---------------- المنسق ----------------
 function viewCoordinator() {
-  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
-  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
+  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, programs: pr.view, wa: wa.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
   return t + body;
 }
 function coordDash() {
@@ -867,13 +871,19 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   A[el.dataset.act]?.(el);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'fQ' || id === 'qbQ') { S.form[id] = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#' + id); n.focus(); n.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', async e => {
   const id = e.target.id, v = e.target.value;
+  if (pr.onChange(e)) return;
+  if (id === 'waStage') { S.form.waStage = v; S.form.waGrade = ''; S.form.waSection = ''; render(); return; }
+  if (id === 'waGrade') { S.form.waGrade = v; S.form.waSection = ''; render(); return; }
+  if (id === 'waSection') { S.form.waSection = v; render(); return; }
+  if (id === 'waHideSent') { S.form.waHideSent = e.target.checked; render(); return; }
+  if (id === 'waText') { S.form.waText = v; render(); return; }
   if (['fStage', 'fCat', 'fSort', 'tStage', 'tStudent', 'qbLevel', 'qbAxis', 'qbD', 'qbStatus'].includes(id)) { S.form[id] = v; render(); }
   if (id === 'eStage') { S.form.eStage = v; S.form.eGrade = ''; render(); }
   if (id === 'eGrade') { S.form.eGrade = v; $('#eRes').innerHTML = eligibilityResult(S.form.eStage || prof(S.user?.id)?.stage, v); }
@@ -895,6 +905,10 @@ async function importData(d) {
 let assistant = null;
 const qb = createQBank({ ver: APP_VERSION, S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, uid });
 Object.assign(A, qb.actions);
+const wa = createWhatsApp({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), siteURL: () => location.origin + location.pathname });
+Object.assign(A, wa.actions);
+const pr = createPrograms({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, CATEGORY });
+Object.assign(A, pr.actions);
 const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 (async function boot() {
   await initDB();

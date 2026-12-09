@@ -16,6 +16,7 @@ service cloud.firestore {
       allow update: if isCoord() || isReviewer();
       allow delete: if isCoord();
     }
+    match /programs/{pid} { allow read: if isStaff(); allow write: if isCoord(); }
     match /logins/{h} { allow get: if true; allow list: if false; allow write: if isCoord(); }
 
     match /students/{key} {
