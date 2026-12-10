@@ -1,0 +1,188 @@
+// ===================== الاختبار المحاكي المدرسي وحجز المواعيد =====================
+// المنسق ينشئ جلسات (تاريخ ووقت وعدد قاعات)، والطالب أو ولي أمره يحجز مقعدًا.
+// كل قاعة 20 مقعدًا: يأخذ كل حاجز المقعد التالي، فإذا امتلأت القاعة انتقل الحاجز التالي إلى قاعة جديدة تلقائيًا.
+// لا يبدأ الاختبار المحاكي إلا عندما «يتيح» المنسق الجلسة، ولمن حجز فيها فقط، ومرة واحدة.
+import { SITE } from './config.js?v=26';
+import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=26';
+import { SEATS } from './db.js?v=26';
+
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const fmtDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };
+const fmtTime = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'صباحًا' : 'مساءً'}`; };
+export const mockTotal = () => Object.keys(ABILITIES).length * MOCK.perAxis;
+export const mockMinutes = () => Object.keys(ABILITIES).length * MOCK.sectionMinutes;
+
+export function createMock(h) {
+  // h: { S, db, esc, modal, closeModal, toast, render, reload, curYear, prof, startMock }
+  const { S, esc } = h;
+  const cap = s => (s.maxHalls || 1) * SEATS;
+  const hallsUsed = s => Math.ceil((s.booked || 0) / SEATS);
+  const levelsOf = s => (s.levels && s.levels.length ? s.levels : Object.keys(LEVELS));
+  const sorted = () => (S.sessions || []).slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const mockDone = (p, sid) => (S.allResults || []).some(r => r.studentId === p.id && r.id === 'mock_' + sid);
+
+  // ---------- المنسق ----------
+  function coordView() {
+    const L = sorted();
+    const totalBooked = L.reduce((n, s) => n + (s.booked || 0), 0);
+    const done = (S.allResults || []).filter(r => r.kind === 'mock').length;
+    return `
+    <div class="row"><div><h1>الاختبار المحاكي المدرسي</h1><p class="sub">أنشئ مواعيد الاختبار، ويحجز الطالب أو ولي أمره مقعدًا فيُوزَّع تلقائيًا على القاعات (${SEATS} مقعدًا لكل قاعة). عند حضور الطلاب اضغط «إتاحة الاختبار» فيبدأ المحجوزون فقط.</p></div><span class="sp"></span>
+      <button class="btn" data-act="mkNew">+ موعد جديد</button></div>
+    <div class="grid g4" style="margin-bottom:16px">
+      <div class="kpi"><div class="v">${L.length}</div><div class="l">موعد</div></div>
+      <div class="kpi b"><div class="v">${totalBooked}</div><div class="l">مقعد محجوز</div></div>
+      <div class="kpi g"><div class="v">${L.filter(s => s.open).length}</div><div class="l">اختبار متاح الآن</div></div>
+      <div class="kpi y"><div class="v">${done}</div><div class="l">سلّموا الاختبار المحاكي</div></div>
+    </div>
+    <div class="hint" style="margin-bottom:14px">📝 الاختبار المحاكي: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> (قسم لكل قدرة)، لكل قسم <b>${MOCK.sectionMinutes} دقائق</b>، ولا يمكن الرجوع إلى قسم سابق، كما في مقياس موهبة. يُصحَّح تلقائيًا كالاختبار التجريبي.</div>
+    ${L.length ? `<div class="grid g2">${L.map(s => {
+      const used = hallsUsed(s), full = (s.booked || 0) >= cap(s);
+      return `<div class="card mk-card ${s.open ? 'on' : ''}">
+        <div class="row"><span class="badge ${s.open ? 'b-strong' : 'b-none'}">${s.open ? '🟢 الاختبار متاح الآن' : 'الاختبار مغلق'}</span>
+          <span class="badge ${s.bookingOpen && !full ? 'b-prom' : 'b-review'}">${full ? 'مكتمل' : s.bookingOpen ? 'الحجز مفتوح' : 'الحجز مغلق'}</span><span class="sp"></span>
+          <span class="muted" style="font-size:12px">${levelsOf(s).map(l => LEVELS[l].name).join('، ')}</span></div>
+        <h3 style="margin:10px 0 2px">${esc(s.title || 'الاختبار المحاكي')}</h3>
+        <p class="muted" style="margin:0 0 10px">📅 ${esc(fmtDate(s.date))} · ⏰ ${esc(fmtTime(s.time))}${s.place ? ' · 📍 ' + esc(s.place) : ''}</p>
+        ${bar((s.booked || 0) / cap(s) * 100)}
+        <p style="margin:6px 0 10px;font-size:14px"><b>${s.booked || 0}</b> من ${cap(s)} مقعدًا · ${used || 0} من ${s.maxHalls} قاعات مستخدمة</p>
+        <div class="halls">${Array.from({ length: s.maxHalls }, (_, i) => { const n = Math.max(0, Math.min(SEATS, (s.booked || 0) - i * SEATS)); return `<span class="hall ${n >= SEATS ? 'full' : n ? 'part' : ''}" title="قاعة ${i + 1}">قاعة ${i + 1}<b>${n}/${SEATS}</b></span>`; }).join('')}</div>
+        <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:6px">
+          <button class="btn ${s.open ? 'sec' : 'gold'} sm" data-act="mkToggleOpen" data-id="${s.id}">${s.open ? '⏹ إيقاف الاختبار' : '▶ إتاحة الاختبار'}</button>
+          <button class="btn ghost sm" data-act="mkToggleBook" data-id="${s.id}">${s.bookingOpen ? 'إغلاق الحجز' : 'فتح الحجز'}</button>
+          <button class="btn ghost sm" data-act="mkHalls" data-id="${s.id}">📋 كشوف القاعات</button>
+          <button class="btn ghost sm" data-act="mkEdit" data-id="${s.id}">✏️ تعديل</button>
+        </div></div>`;
+    }).join('')}</div>` : '<div class="card empty">لا توجد مواعيد بعد. اضغط «+ موعد جديد» لإنشاء أول موعد للاختبار المحاكي.</div>'}`;
+  }
+  const bar = v => `<div class="bar"><i style="width:${Math.min(100, v || 0)}%"></i></div>`;
+
+  function editor(s) {
+    const v = s || { title: 'الاختبار المحاكي المدرسي', date: today(), time: '08:00', place: '', maxHalls: 3, bookingOpen: true, open: false, levels: Object.keys(LEVELS) };
+    h.modal(`<h2>${s ? 'تعديل الموعد' : 'موعد جديد للاختبار المحاكي'}</h2>
+      <form id="mkForm">
+        <div class="field"><label>العنوان</label><input name="title" value="${esc(v.title || '')}" required></div>
+        <div class="grid g3"><div class="field"><label>التاريخ</label><input type="date" name="date" value="${esc(v.date || '')}" required></div>
+          <div class="field"><label>الوقت</label><input type="time" name="time" value="${esc(v.time || '')}" required></div>
+          <div class="field"><label>عدد القاعات (${SEATS} مقعدًا لكل قاعة)</label><input type="number" name="maxHalls" min="1" max="30" value="${v.maxHalls || 1}" required></div></div>
+        <div class="field"><label>المكان (اختياري)</label><input name="place" value="${esc(v.place || '')}" placeholder="مثال: مبنى المتوسطة — الدور الأول"></div>
+        <div class="field"><label>المستويات المسموح لها بالحجز</label><div class="row" style="gap:14px;flex-wrap:wrap">${Object.entries(LEVELS).map(([k, l]) => `<label class="chk"><input type="checkbox" name="levels" value="${k}" ${levelsOf(v).includes(k) ? 'checked' : ''}> ${l.name} <small class="muted">(${l.desc})</small></label>`).join('')}</div></div>
+        ${s && s.booked ? `<p class="muted" style="font-size:12.5px">محجوز حاليًا ${s.booked} مقعدًا، فلا يمكن أن يقل عدد القاعات عن ${hallsUsed(s)}.</p>` : ''}
+        <div class="row"><button class="btn">حفظ</button><button type="button" class="btn ghost" data-act="closeModal">إلغاء</button><span class="sp"></span>
+          ${s ? `<button type="button" class="btn ghost danger sm" data-act="mkDelete" data-id="${s.id}">حذف الموعد وحجوزاته</button>` : ''}</div>
+      </form>`);
+    h.S.form.mkEditing = s ? s.id : null;
+  }
+
+  async function save(fd) {
+    const id = S.form.mkEditing, old = id ? S.sessions.find(x => x.id === id) : null;
+    const levels = fd.getAll('levels');
+    if (!levels.length) return h.toast('اختر مستوى واحدًا على الأقل');
+    let maxHalls = Math.max(1, Math.min(30, Number(fd.get('maxHalls')) || 1));
+    if (old && maxHalls < hallsUsed(old)) maxHalls = hallsUsed(old);
+    const x = { id: id || undefined, title: fd.get('title').trim(), date: fd.get('date'), time: fd.get('time'), place: fd.get('place').trim(), maxHalls, levels, year: h.curYear() };
+    if (!old) Object.assign(x, { booked: 0, bookingOpen: true, open: false, created: today() });
+    await h.db.putSession(x); h.closeModal(); await h.reload(); h.toast('تم حفظ الموعد');
+  }
+
+  async function hallsModal(sid) {
+    const s = S.sessions.find(x => x.id === sid); if (!s) return;
+    h.toast('جارٍ تحميل الحجوزات…');
+    const B = (await h.db.listBookings(sid)).sort((a, b) => a.seat - b.seat);
+    S.mkBookings = { sid, list: B };
+    const done = new Set((S.allResults || []).filter(r => r.id === 'mock_' + sid).map(r => r.studentId));
+    const halls = [...new Set(B.map(b => b.hall))].sort((a, b) => a - b);
+    const header = `<div class="rhead"><img src="assets/logo.png" alt=""><div><b>${esc(SITE.schoolName)}</b><span>وحدة رعاية الموهوبين — ${esc(s.title || 'الاختبار المحاكي')}</span></div><img src="assets/gifted.png" alt=""></div>`;
+    h.modal(`<div class="row no-print" style="margin-left:40px;margin-bottom:10px"><h2 style="margin:0">📋 كشوف القاعات</h2><span class="sp"></span><button class="btn" data-act="print">🖨️ طباعة الكشوف</button></div>
+      <p class="muted no-print" style="margin-top:0;font-size:13px">كل قاعة في صفحة مستقلة لتعليقها على الباب أو للتحضير. ${B.length} طالبًا في ${halls.length} قاعات. «✓» = سلّم الاختبار المحاكي.</p>
+      <div class="rep">${halls.length ? halls.map(n => { const rows = B.filter(b => b.hall === n); return `<div class="rpage">${header}
+        <div class="rtitle"><h1>قاعة ${n}</h1><p>${esc(fmtDate(s.date))} · ${esc(fmtTime(s.time))}${s.place ? ' · ' + esc(s.place) : ''} · ${rows.length} من ${SEATS} مقعدًا</p></div>
+        <table class="rt"><tr><th style="width:56px">المقعد</th><th>اسم الطالب</th><th>المرحلة والصف</th><th>رمز الدخول</th><th style="width:60px">الحضور</th><th class="no-print" style="width:60px"></th></tr>
+        ${rows.map(b => `<tr><td><b>${b.seatNo}</b></td><td>${esc(b.name)}</td><td>${esc((STAGES[b.stage]?.name || '') + ' — ' + (b.grade || ''))}</td><td style="direction:ltr;text-align:right">${esc(b.code || '')}</td><td>${done.has(b.studentKey) ? '✓' : ''}</td><td class="no-print"><button class="btn ghost sm danger" data-act="mkUnbook" data-key="${esc(b.studentKey)}">إلغاء</button></td></tr>`).join('')}</table>
+        <div class="rsign"><div><span>مراقب القاعة</span><i></i><small>الاسم والتوقيع</small></div><div><span>منسق الموهوبين</span><i></i><small>الاسم والتوقيع</small></div><div></div></div></div>`; }).join('') : '<div class="card empty">لا توجد حجوزات في هذا الموعد بعد.</div>'}</div>`);
+    document.querySelector('#modal .box').classList.add('wide');
+  }
+
+  // ---------- الطالب وولي الأمر ----------
+  // الحجوزات الخاصة بالطالب: تُقرأ بالمسار مباشرة (لكل موعد) لأن الطالب لا يرى حجوزات غيره
+  async function loadMine(p) {
+    const out = {};
+    await Promise.all((S.sessions || []).map(async s => { try { const b = await h.db.getBooking(s.id, p.id); if (b) out[s.id] = b; } catch (e) { /* */ } }));
+    S.myBookings = out;
+  }
+
+  function ticket(p, s, b) {
+    return `<div class="ticket">
+      <div class="tk-head"><img src="assets/logo.png" alt=""><div><b>تذكرة الاختبار المحاكي</b><span>${esc(SITE.schoolName)} · وحدة رعاية الموهوبين</span></div><img src="assets/gifted.png" alt=""></div>
+      <div class="tk-body">
+        <div class="tk-name">${esc(p.name)}<small>${esc((STAGES[p.stage]?.name || '') + ' — الصف ' + p.grade)} · رمز الدخول <span dir="ltr">${esc(p.code || '')}</span></small></div>
+        <div class="tk-grid"><div><span>القاعة</span><b>${b.hall}</b></div><div><span>المقعد</span><b>${b.seatNo}</b></div><div><span>التاريخ</span><b class="sm">${esc(fmtDate(s.date))}</b></div><div><span>الوقت</span><b class="sm">${esc(fmtTime(s.time))}</b></div></div>
+        ${s.place ? `<p class="tk-place">📍 ${esc(s.place)}</p>` : ''}
+        <p class="tk-note">احضر قبل الموعد بعشر دقائق ومعك رمز الدخول والرقم السري. يبدأ الاختبار عندما يتيحه المنسق في القاعة: ${mockTotal()} سؤالًا في 4 أقسام، لكل قسم ${MOCK.sectionMinutes} دقائق.</p>
+      </div></div>`;
+  }
+
+  function studentView(p, role) {
+    const L = sorted(), mine = S.myBookings || {}, myL = levelOf(p.stage, p.grade);
+    const booked = L.filter(s => mine[s.id]);
+    const upcoming = L.filter(s => !mine[s.id] && s.bookingOpen && s.date >= today() && levelsOf(s).includes(myL));
+    let html = '';
+    booked.forEach(s => {
+      const b = mine[s.id], done = mockDone(p, s.id);
+      html += `<div class="card" style="max-width:720px;margin:0 auto 16px">${ticket(p, s, b)}
+        <div class="row no-print" style="margin-top:14px;flex-wrap:wrap;gap:8px">
+          ${done ? '<span class="elig ok" style="margin:0">✅ سلّمت الاختبار المحاكي. تظهر النتيجة في «نتيجتي» بعد التصحيح.</span>'
+            : s.open && role === 'student' ? `<button class="btn big gold" data-act="mkStart" data-id="${s.id}">🚀 ابدأ الاختبار المحاكي الآن</button>`
+            : s.open ? '<span class="elig ok" style="margin:0">🟢 الاختبار متاح الآن في المدرسة. يدخل ابنك من حسابه في القاعة.</span>'
+            : '<span class="muted">⏳ يظهر زر بدء الاختبار هنا عندما يتيحه المنسق في القاعة.</span>'}
+          <span class="sp"></span><button class="btn ghost sm" data-act="mkPrintTicket">🖨️ طباعة التذكرة</button></div></div>`;
+    });
+    if (!booked.length) {
+      html += `<div class="card center" style="max-width:720px;margin:0 auto 16px"><div style="font-size:42px">🎟️</div><h2>احجز موعد الاختبار المحاكي</h2>
+        <p>اختبار في المدرسة يحاكي مقياس موهبة: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> مدتها <b>${mockMinutes()} دقيقة</b>. اختر موعدًا مناسبًا، ويُخصَّص لك مقعد في قاعة تلقائيًا.</p></div>`;
+      html += upcoming.length ? `<div class="grid g2" style="max-width:900px;margin:auto">${upcoming.map(s => {
+        const left = cap(s) - (s.booked || 0);
+        return `<div class="card"><h3 style="margin:0 0 4px">${esc(s.title || 'الاختبار المحاكي')}</h3>
+          <p class="muted" style="margin:0 0 8px">📅 ${esc(fmtDate(s.date))}<br>⏰ ${esc(fmtTime(s.time))}${s.place ? '<br>📍 ' + esc(s.place) : ''}</p>
+          ${bar((s.booked || 0) / cap(s) * 100)}<p style="font-size:13px;margin:6px 0 10px">${left > 0 ? `متبقٍّ <b>${left}</b> مقعدًا` : 'مكتمل'}</p>
+          <button class="btn" data-act="mkBook" data-id="${s.id}" ${left > 0 ? '' : 'disabled'}>احجز مقعدي</button></div>`;
+      }).join('')}</div>` : '<div class="card empty" style="max-width:720px;margin:auto">لا توجد مواعيد متاحة للحجز الآن. ترقّب إعلان منسق الموهوبين.</div>';
+    }
+    return html;
+  }
+
+  async function book(sid, p) {
+    if (Object.keys(S.myBookings || {}).length) return h.toast('لديك حجز بالفعل. لتغييره تواصل مع منسق الموهوبين.');
+    try {
+      const b = await h.db.book(sid, { studentKey: p.id, name: p.name, code: p.code || '', stage: p.stage, grade: p.grade });
+      S.myBookings = { ...(S.myBookings || {}), [sid]: b };
+      await h.reload();
+      h.toast(`تم الحجز ✓ قاعة ${b.hall} — مقعد ${b.seatNo}`);
+    } catch (e) {
+      console.error(e);
+      h.toast(e.message === 'full' ? 'اكتمل هذا الموعد. اختر موعدًا آخر.' : e.message === 'closed' ? 'أُغلق الحجز في هذا الموعد.' : 'تعذر الحجز، حاول مرة أخرى.');
+      await h.reload();
+    }
+  }
+
+  const actions = {
+    mkNew: () => editor(null),
+    mkEdit: el => editor(S.sessions.find(x => x.id === el.dataset.id)),
+    mkToggleOpen: async el => { const s = S.sessions.find(x => x.id === el.dataset.id); await h.db.putSession({ id: s.id, open: !s.open }); await h.reload(); h.toast(s.open ? 'أُوقف الاختبار' : 'أصبح الاختبار متاحًا للمحجوزين في هذا الموعد'); },
+    mkToggleBook: async el => { const s = S.sessions.find(x => x.id === el.dataset.id); await h.db.putSession({ id: s.id, bookingOpen: !s.bookingOpen }); await h.reload(); },
+    mkDelete: async el => {
+      if (S.form.mkDel !== el.dataset.id) { S.form.mkDel = el.dataset.id; return h.toast('اضغط «حذف» مرة أخرى للتأكيد. ستُحذف كل حجوزات هذا الموعد.'); }
+      await h.db.deleteSession(el.dataset.id); S.form.mkDel = null; h.closeModal(); await h.reload(); h.toast('حُذف الموعد');
+    },
+    mkHalls: el => hallsModal(el.dataset.id),
+    mkUnbook: async el => {
+      const key = el.dataset.key;
+      if (S.form.mkUn !== key) { S.form.mkUn = key; return h.toast('اضغط «إلغاء» مرة أخرى لتأكيد إلغاء حجز الطالب'); }
+      await h.db.deleteBooking(S.mkBookings.sid, key); S.form.mkUn = null; await hallsModal(S.mkBookings.sid); h.toast('أُلغي الحجز');
+    },
+    mkBook: el => book(el.dataset.id, h.prof(S.user.id)),
+    mkStart: el => h.startMock(el.dataset.id),
+    mkPrintTicket: () => window.print(),
+  };
+  return { coordView, studentView, editor, save, loadMine, actions };
+}

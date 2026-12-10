@@ -16,10 +16,16 @@ export const ABILITIES = {
 
 // مستويات مقياس موهبة: يُحدَّد مستوى الطالب من مرحلته وصفه
 export const LEVELS = {
-  L1: { name: 'المستوى الأول', desc: 'من الصف الأول إلى الخامس الابتدائي' },
+  L1: { name: 'المستوى الأول', desc: 'الرابع والخامس الابتدائي' },
   L2: { name: 'المستوى الثاني', desc: 'السادس الابتدائي والأول والثاني المتوسط' },
-  L3: { name: 'المستوى الثالث', desc: 'الثالث المتوسط والمرحلة الثانوية' },
+  L3: { name: 'المستوى الثالث', desc: 'الثالث المتوسط والأول الثانوي' },
 };
+// الفئة المستهدفة في المنصة: من الصف الرابع الابتدائي إلى الصف الأول الثانوي فقط
+export const ELIGIBLE = { primary: ['الرابع', 'الخامس', 'السادس'], middle: ['الأول', 'الثاني', 'الثالث'], secondary: ['الأول'] };
+export const isEligible = s => !!s && (ELIGIBLE[s.stage] || []).includes(s.grade);
+export const SCOPE_TEXT = 'من الصف الرابع الابتدائي إلى الصف الأول الثانوي';
+// الاختبار المحاكي المدرسي: أربعة أقسام (قسم لكل قدرة) لكل منها وقت مستقل، ولا رجوع لقسم سابق
+export const MOCK = { perAxis: 8, sectionMinutes: 10 };
 export function levelOf(stage, grade) {
   if (stage === 'primary') return grade === 'السادس' ? 'L2' : 'L1';
   if (stage === 'middle') return grade === 'الثالث' ? 'L3' : 'L2';
@@ -27,7 +33,7 @@ export function levelOf(stage, grade) {
 }
 export const TEST_MINUTES = { L1: 25, L2: 25, L3: 25 };
 export const PER_AXIS = 5; // 5 أسئلة لكل قدرة = 20 سؤالًا في الاختبار
-import { BANK as PUBLIC_BANK } from './bank.js?v=25';
+import { BANK as PUBLIC_BANK } from './bank.js?v=26';
 // للتجربة على جهاز المطوّر فقط: بنك محلي غير مرفوع على GitHub
 let LOCAL_BANK = null;
 if (['localhost', '127.0.0.1'].includes(location.hostname)) { try { LOCAL_BANK = (await import('./bank.local.js')).BANK; } catch (e) { /* غير موجود */ } }

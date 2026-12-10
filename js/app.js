@@ -1,16 +1,17 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=25';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE } from './data.js?v=25';
-import { db, initDB, uid } from './db.js?v=25';
-import { createAssistant } from './assistant.js?v=25';
-import { createQBank } from './qbank.js?v=25';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=25';
-import { createWhatsApp } from './whatsapp.js?v=25';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=25';
-import { buildReport } from './report.js?v=25';
-import { createAchievements } from './achievements.js?v=25';
-import { createChallenges } from './challenges.js?v=25';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=25';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=26';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=26';
+import { createMock, mockTotal } from './mock.js?v=26';
+import { db, initDB, uid } from './db.js?v=26';
+import { createAssistant } from './assistant.js?v=26';
+import { createQBank } from './qbank.js?v=26';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=26';
+import { createWhatsApp } from './whatsapp.js?v=26';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=26';
+import { buildReport } from './report.js?v=26';
+import { createAchievements } from './achievements.js?v=26';
+import { createChallenges } from './challenges.js?v=26';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=26';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -90,6 +91,7 @@ function historyOf(sid, allResults) {
 async function loadAll() {
   S.settings = await db.getSettings();
   await loadQuestions();
+  try { S.sessions = S.role ? await db.listSessions() : []; } catch (e) { console.warn('sessions', e); S.sessions = []; }
   const isCur = x => yearOf(x) === curYear();
   if (S.role === 'parent' || S.role === 'student') {
     const d = await db.loadStudent(S.user.id);
@@ -97,13 +99,17 @@ async function loadAll() {
     const curAll = S.allResults.filter(isCur);
     S.students = d ? [d.student] : []; S.results = curAll.filter(r => r.status !== 'pending'); S.nominations = d ? d.nominations.filter(isCur) : [];
     S.achievements = d ? (d.achievements || []) : [];
-    S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults.filter(r => r.status !== 'pending')), achievements: S.achievements, testedCount: curAll.length, pending: curAll.some(r => r.status === 'pending') }] : [];
+    S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults.filter(r => r.status !== 'pending')), achievements: S.achievements, testedCount: curAll.filter(r => r.kind !== 'mock').length, pending: curAll.some(r => r.status === 'pending'), eligible: isEligible(d.student) }] : [];
+    if (d) await mk.loadMine(S.profiles[0]);
     return;
   }
   if (!S.role) { S.students = S.results = S.nominations = S.profiles = []; return; }
   // تثبيت العام الدراسي في الإعدادات حتى لا يتغير تلقائيًا مع رأس السنة الهجرية
   if (S.role === 'coordinator' && !S.settings.currentYear) { S.settings = { ...S.settings, currentYear: String(hijriYear()) }; try { await db.saveSettings(S.settings); } catch (e) { console.warn(e); } }
   ({ students: S.students, results: S.allResults, nominations: S.allNominations } = await db.loadAll());
+  // المنصة للفئة المستهدفة فقط؛ من خرج منها (كالصف الثاني الثانوي) يبقى محفوظًا لكنه لا يظهر
+  S.allStudentsRaw = S.students; S.outOfScope = S.students.filter(x => !isEligible(x)).length;
+  S.students = S.students.filter(isEligible);
   await gradePending();
   S.pendingAll = S.allResults.filter(r => r.status === 'pending');
   S.results = S.allResults.filter(r => isCur(r) && r.status !== 'pending'); S.nominations = S.allNominations.filter(isCur);
@@ -254,7 +260,7 @@ function viewLogin() {
       <div class="hero-txt">
         <span class="pill">✨ منصة اكتشاف ورعاية الموهوبين</span>
         <h1 class="hero-h">كشّاف <span class="grad">الموهوبين</span></h1>
-        <p class="hero-p">نكتشف الموهبة الكامنة في أبنائنا بالمرحلة الابتدائية والمتوسطة والثانوية، بمنهجية تجمع الاختبار والملاحظة والتحليل، ونرافقهم حتى يصلوا إلى «موهبة».</p>
+        <p class="hero-p">نكتشف الموهبة الكامنة في أبنائنا ${SCOPE_TEXT}، بمنهجية تجمع الاختبار والملاحظة والتحليل، ونرافقهم حتى يصلوا إلى «موهبة».</p>
         <div class="hero-cta"><a href="#roles" class="btn big gold" data-act="scrollRoles">ابدأ الآن ←</a><button class="btn big glass" data-act="publicGuide">دليل التسجيل في موهبة</button>${isStandalone() ? '' : '<button class="btn big glass" data-act="installApp">📱 ثبّت التطبيق</button>'}</div>
       </div>
       <div class="hero-art">
@@ -430,8 +436,8 @@ function profileHTML(p, coord) {
 
 // ---------------- المنسق ----------------
 function viewCoordinator() {
-  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['challenges', 'التحديات'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
-  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, programs: pr.view, challenges: ch.coordView, wa: wa.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
+  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['mock', 'الاختبار المدرسي'], ['challenges', 'التحديات'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, programs: pr.view, mock: mk.coordView, challenges: ch.coordView, wa: wa.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
   return t + body;
 }
 function coordDash() {
@@ -446,7 +452,7 @@ function coordDash() {
       <p style="margin:0">مرشحون أقوياء: <b>${ps.filter(p => p.category === 'strong').length}</b> · واعدون: <b>${ps.filter(p => p.category === 'promising').length}</b></p></div>`;
   }).join('');
   return `
-  <div class="row"><div><h1>لوحة المؤشرات</h1><p class="sub">صورة شاملة لاكتشاف الموهوبين في المراحل الثلاث.</p></div><span class="sp"></span><button class="btn gold" data-act="openReport">📄 تقرير الإدارة</button></div>
+  <div class="row"><div><h1>لوحة المؤشرات</h1><p class="sub">صورة شاملة لاكتشاف الموهوبين ${SCOPE_TEXT}.${S.outOfScope ? ` <small>(${S.outOfScope} طالبًا من صفوف أخرى محفوظون ومخفيون)</small>` : ''}</p></div><span class="sp"></span><button class="btn gold" data-act="openReport">📄 تقرير الإدارة</button></div>
   <div class="grid g4" style="margin-bottom:16px">
     <div class="kpi"><div class="v">${P.length}</div><div class="l">طالب في المنصة</div></div>
     <div class="kpi b"><div class="v">${tested.length}</div><div class="l">أدّوا الاختبار التجريبي (${P.length ? Math.round(tested.length / P.length * 100) : 0}%)</div></div>
@@ -634,8 +640,9 @@ async function noorPreview(file) {
   let r;
   try { r = await parseNoorFile(file); } catch (e) { console.error(e); return toast('تعذرت قراءة الملف: ' + (e.message || e)); }
   if (!r.students.length) return toast('لم أجد طلابًا في الملف. تأكد أنه ملف الطلاب المصدَّر من نور.');
-  const byRef = {}; S.students.forEach(s => { if (s.ref) byRef[s.ref] = s; });
-  const fresh = r.students.filter(s => !s.ref || !byRef[s.ref]);
+  const byRef = {}; (S.allStudentsRaw || S.students).forEach(s => { if (s.ref) byRef[s.ref] = s; });
+  const skipped = r.students.filter(s => !isEligible(s) && !(s.ref && byRef[s.ref]));
+  const fresh = r.students.filter(s => isEligible(s) && (!s.ref || !byRef[s.ref]));
   const existing = r.students.filter(s => s.ref && byRef[s.ref]);
   const changed = existing.filter(s => { const o = byRef[s.ref]; return o.stage !== s.stage || o.grade !== s.grade || String(o.section) !== String(s.section) || (s.phone && o.phone !== s.phone) || o.name !== s.name; });
   const fileStages = new Set(r.students.map(s => s.stage)), fileRefs = new Set(r.students.map(s => s.ref));
@@ -644,12 +651,13 @@ async function noorPreview(file) {
   modal(`<h2>📥 استيراد ملف الطلاب</h2>
     <p><b>${esc(r.schoolName || 'المدرسة')}</b> — ${r.total} طالبًا في الملف</p>
     <div class="tbl" style="margin-bottom:12px"><table><tr><th>المرحلة والصف</th><th>عدد الطلاب</th><th>الفصول</th></tr>
-    ${noorSummary(r.students).map(x => `<tr><td>${esc(x.k)}</td><td><b>${x.n}</b></td><td>${esc(x.sec)}</td></tr>`).join('')}</table></div>
+    ${noorSummary(r.students.filter(isEligible)).map(x => `<tr><td>${esc(x.k)}</td><td><b>${x.n}</b></td><td>${esc(x.sec)}</td></tr>`).join('')}</table></div>
     <div class="grid g3" style="margin-bottom:12px">
       <div class="kpi g"><div class="v">${fresh.length}</div><div class="l">طالب جديد (سيُنشأ له رمز ورقم سري)</div></div>
       <div class="kpi b"><div class="v">${changed.length}</div><div class="l">موجود تغيّرت بياناته (الصف/الفصل/الجوال)</div></div>
       <div class="kpi"><div class="v">${existing.length - changed.length}</div><div class="l">موجود دون تغيير</div></div>
     </div>
+    ${skipped.length ? `<div class="hint">🎯 المنصة مخصصة ${SCOPE_TEXT}؛ لذلك لن يُستورد <b>${skipped.length}</b> طالبًا من الصفوف الأخرى في الملف.</div>` : ''}
     ${r.bad.length ? `<div class="elig no">${r.bad.length} صفًّا لم أتعرف على «رقم الصف» فيها، ولن تُستورد: ${r.bad.slice(0, 5).map(b => esc(b.name + ' (' + b.gradeCode + ')')).join('، ')}</div>` : ''}
     ${missing.length ? `<div class="hint">${missing.length} طالبًا في المنصة من هذه المرحلة غير موجودين في الملف (ربما انتقلوا). لن يُحذف أحد تلقائيًا؛ يمكنك حذفهم يدويًا من ملف كل طالب.</div>` : ''}
     <p class="muted" style="font-size:12.5px">🔒 لا يُحفظ رقم هوية الطالب في المنصة؛ تُحفظ بصمة مشفّرة منه فقط لمطابقة الطالب عند رفع الملف مرة أخرى، فيحتفظ برمزه ورقمه السري.</p>
@@ -803,7 +811,9 @@ function viewPractice(p) {
 function viewStudent() {
   const p = prof(S.user.id);
   if (S.quiz) return viewQuiz();
-  const t = tabs([['test', 'الاختبار التجريبي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['guide', 'دليل موهبة']]);
+  if (!p.eligible) return outOfScope(p);
+  const t = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['guide', 'دليل موهبة']]);
+  if (S.tab === 'booking') return t + mk.studentView(p, 'student');
   if (S.tab === 'achieve') return t + ach.listHTML(p.id, p.achievements, { canAdd: true }) + studentProgramsHTML(p, esc);
   if (S.tab === 'challenge') return t + ch.studentView(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
@@ -841,16 +851,45 @@ function startQuiz() {
   S.quiz = { level, stage: p.stage, qs, idx: 0, ans: {}, end: Date.now() + TEST_MINUTES[level] * 60000, start: Date.now() };
   render(); tick();
 }
+// الاختبار المحاكي: أقسام بالترتيب، لكل قسم وقته، ولا رجوع لقسم سابق. يُحفظ التقدم محليًا تحسبًا لانقطاع الصفحة
+function startMock(sid) {
+  const p = prof(S.user.id), s = (S.sessions || []).find(x => x.id === sid), level = levelOf(p.stage, p.grade);
+  if (!s || !s.open) return toast('الاختبار غير متاح الآن. انتظر إتاحته من المنسق.');
+  const key = 'kashaf_mock_' + sid + '_' + p.id; let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { /* */ }
+  let qs;
+  if (saved?.qids?.every(id => qById(id))) qs = saved.qids.map((id, i) => ({ ...qById(id), opts: saved.opts[i] }));
+  else qs = drawTest(level, MOCK.perAxis, true).map(q => ({ ...q, opts: shuffle(q.opts || q.o) }));
+  if (qs.length < AB_KEYS.length * 3) return toast('أسئلة الاختبار غير متاحة الآن. أبلغ منسق الموهوبين.');
+  const secs = AB_KEYS.map(a => qs.map((q, i) => q.a === a ? i : -1).filter(i => i >= 0)).filter(x => x.length);
+  const sec = saved?.sec || 0;
+  S.quiz = { mock: true, sid, key, level, stage: p.stage, qs, secs, sec, idx: secs[sec][0], ans: saved?.ans || {}, end: saved?.end || Date.now() + MOCK.sectionMinutes * 60000, start: saved?.start || Date.now() };
+  saveMock(); render(); tick();
+}
+function saveMock() {
+  const Q = S.quiz; if (!Q?.mock) return;
+  try { localStorage.setItem(Q.key, JSON.stringify({ qids: Q.qs.map(q => q.id), opts: Q.qs.map(q => q.opts), sec: Q.sec, ans: Q.ans, end: Q.end, start: Q.start })); } catch (e) { /* */ }
+}
+function nextSection(auto) {
+  const Q = S.quiz; if (!Q?.mock) return;
+  const cur = Q.secs[Q.sec], left = cur.filter(i => !Q.ans[Q.qs[i].id]).length;
+  if (!auto && left && !confirmInline(left)) return;
+  Q.confirmed = false;
+  if (Q.sec >= Q.secs.length - 1) return finishQuiz(true, auto ? 'انتهى وقت القسم الأخير وتم تسليم الاختبار' : null);
+  Q.sec++; Q.idx = Q.secs[Q.sec][0]; Q.end = Date.now() + MOCK.sectionMinutes * 60000;
+  saveMock(); render(); toast(auto ? 'انتهى وقت القسم، انتقلت إلى القسم التالي' : 'بدأ القسم التالي');
+}
 function tick() {
   clearInterval(timerId);
   timerId = setInterval(() => {
     if (!S.quiz) return clearInterval(timerId);
     const left = Math.max(0, S.quiz.end - Date.now()), el = $('#timer');
     if (el) { el.textContent = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`; el.classList.toggle('low', left < 120000); }
-    if (!left) { clearInterval(timerId); finishQuiz(true); }
+    if (!left) { if (S.quiz.mock) nextSection(true); else { clearInterval(timerId); finishQuiz(true); } }
   }, 500);
 }
 function viewQuiz() {
+  if (S.quiz.mock) return viewMock();
   const Q = S.quiz, q = Q.qs[Q.idx], answered = Object.keys(Q.ans).length;
   const left = Math.max(0, Q.end - Date.now()), tTxt = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`;
   return `<div class="quiz"><div class="card">
@@ -864,17 +903,37 @@ function viewQuiz() {
       <button class="btn ${answered === Q.qs.length ? '' : 'sec'}" data-act="finishQuiz">تسليم (${answered}/${Q.qs.length})</button></div>
   </div></div>`;
 }
-async function finishQuiz(auto) {
+function viewMock() {
+  const Q = S.quiz, q = Q.qs[Q.idx], cur = Q.secs[Q.sec], a = Q.qs[cur[0]].a;
+  const answered = cur.filter(i => Q.ans[Q.qs[i].id]).length, pos = cur.indexOf(Q.idx), last = Q.sec === Q.secs.length - 1;
+  const left = Math.max(0, Q.end - Date.now()), tTxt = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`;
+  return `<div class="quiz mock"><div class="secbar">${Q.secs.map((x, i) => `<span class="${i < Q.sec ? 'done' : i === Q.sec ? 'cur' : ''}">${i + 1}. ${ABILITIES[Q.qs[x[0]].a].short}</span>`).join('')}</div>
+    <div class="card">
+    <div class="qhead"><span>🏫 الاختبار المحاكي · القسم ${Q.sec + 1} من ${Q.secs.length}: <b>${ABILITIES[a].name}</b> · السؤال ${pos + 1} من ${cur.length}</span><span>⏱ <span class="timer ${left < 60000 ? 'low' : ''}" id="timer">${tTxt}</span></span></div>
+    ${bar(answered / cur.length * 100)}
+    <div class="qtext">${esc(q.q)}</div>
+    ${q.opts.map(o => `<button class="opt ${Q.ans[q.id] === o ? 'sel' : ''}" data-act="answer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
+    <div class="dots">${cur.map((i, n) => `<button class="dot ${Q.ans[Q.qs[i].id] ? 'done' : ''} ${i === Q.idx ? 'cur' : ''}" data-act="goto" data-v="${i}">${n + 1}</button>`).join('')}</div>
+    <div class="row"><button class="btn ghost" data-act="prevQ" ${pos === 0 ? 'disabled' : ''}>السابق</button><span class="sp"></span>
+      ${pos < cur.length - 1 ? `<button class="btn" data-act="nextQ">التالي</button>` : ''}
+      <button class="btn ${answered === cur.length ? 'gold' : ''}" style="white-space:nowrap" data-act="nextSection">${last ? `تسليم الاختبار ${answered}/${cur.length}` : `إنهاء القسم ${answered}/${cur.length}`}</button></div>
+    <p class="muted" style="font-size:12.5px;margin:8px 0 0">⚠️ بعد إنهاء القسم لا يمكن الرجوع إليه. عند انتهاء الوقت ينتقل الاختبار للقسم التالي تلقائيًا.</p>
+  </div></div>`;
+}
+async function finishQuiz(auto, msg) {
   const Q = S.quiz; if (!Q) return;
   const left = Q.qs.length - Object.keys(Q.ans).length;
   if (!auto && left && !confirmInline(left)) return;
   clearInterval(timerId);
   // يُرسل اختيارات الطالب فقط، ويُصحَّح الاختبار لاحقًا في متصفح الطاقم
   const picks = {}; Q.qs.forEach(q => { if (Q.ans[q.id]) picks[q.id] = Q.ans[q.id]; });
-  try { await db.addResult({ studentId: S.user.id, stage: Q.stage, level: Q.level, year: curYear(), status: 'pending', qids: Q.qs.map(q => q.id), picks, date: new Date().toISOString().slice(0, 10), durationSec: Math.round((Date.now() - Q.start) / 1000) }); }
-  catch (e) { console.error(e); return toast('تعذر التسليم، تحقق من الاتصال ثم اضغط «تسليم» مرة أخرى'); }
-  S.quiz = null; S.tab = 'result'; await loadAll(); render();
-  toast(auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار ✓');
+  const rec = { studentId: S.user.id, stage: Q.stage, level: Q.level, year: curYear(), status: 'pending', qids: Q.qs.map(q => q.id), picks, date: new Date().toISOString().slice(0, 10), durationSec: Math.round((Date.now() - Q.start) / 1000) };
+  if (Q.mock) Object.assign(rec, { id: 'mock_' + Q.sid, kind: 'mock', sessionId: Q.sid });
+  try { await db.addResult(rec); }
+  catch (e) { console.error(e); if (Q.mock) Q.sec = Q.secs.length - 1; return toast('تعذر التسليم، تحقق من الاتصال ثم اضغط «تسليم» مرة أخرى'); }
+  if (Q.mock) { try { localStorage.removeItem(Q.key); } catch (e) { /* */ } }
+  S.quiz = null; S.tab = Q.mock ? 'booking' : 'result'; await loadAll(); render();
+  toast(msg || (auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار ✓'));
 }
 // تأكيد دون نوافذ المتصفح المنبثقة
 function confirmInline(left) {
@@ -883,9 +942,16 @@ function confirmInline(left) {
 }
 
 // ---------------- ولي الأمر ----------------
+function outOfScope(p) {
+  return `<div class="card center" style="max-width:640px;margin:30px auto"><div style="font-size:44px">🎓</div><h2>منصة كشّاف الموهوبين مخصصة ${SCOPE_TEXT}</h2>
+    <p>${esc(p.name)} مسجّل في ${esc((STAGES[p.stage]?.name || '') + ' — الصف ' + p.grade)}، وهو خارج الفئة التي تستهدفها المنصة حاليًا.</p>
+    <p class="muted">يمكنك الاطلاع على دليل التسجيل في موهبة من الصفحة الرئيسية، وللاستفسار تواصل مع منسق الموهوبين.</p></div>` + viewMawhiba(p);
+}
 function viewParent() {
   const p = prof(S.user.id);
-  const t = tabs([['report', 'تقرير ابني'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  if (!p.eligible) return outOfScope(p);
+  const t = tabs([['report', 'تقرير ابني'], ['booking', 'موعد الاختبار المدرسي'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  if (S.tab === 'booking') return t + mk.studentView(p, 'parent');
   if (S.tab === 'practice') return t + `<div class="hint" style="margin:0 0 14px">👨‍👦 جلسة تدريب يحلّها ابنك بجوارك: اطلب منه أن يشرح لك طريقة تفكيره قبل أن تظهر الإجابة. نتائج التدريب لا تُسجَّل ولا تؤثر في تقريره.</div>` + viewPractice(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
   if (S.tab === 'report') return t + ann + `<div class="card">${profileHTML(p, false)}</div>
@@ -991,9 +1057,14 @@ const A = {
   endPractice: () => { S.practice = null; render(); },
   practiceAnswer: el => { const P = S.practice, q = P.qs[P.idx]; if (P.picked) return; P.picked = el.dataset.v; if (P.picked === q.o[0]) P.score++; render(); },
   practiceNext: () => { S.practice.idx++; S.practice.picked = null; render(); window.scrollTo(0, 0); },
-  answer: el => { const q = S.quiz.qs[S.quiz.idx]; S.quiz.ans[q.id] = el.dataset.v; S.quiz.confirmed = false; if (S.quiz.idx < S.quiz.qs.length - 1) S.quiz.idx++; render(); },
+  answer: el => { const Q = S.quiz, q = Q.qs[Q.idx]; Q.ans[q.id] = el.dataset.v; Q.confirmed = false;
+    if (Q.mock) { const cur = Q.secs[Q.sec], pos = cur.indexOf(Q.idx); if (pos < cur.length - 1) Q.idx = cur[pos + 1]; saveMock(); }
+    else if (Q.idx < Q.qs.length - 1) Q.idx++;
+    render(); },
+  nextSection: () => nextSection(false),
   goto: el => { S.quiz.idx = Number(el.dataset.v); render(); },
-  nextQ: () => { S.quiz.idx++; render(); }, prevQ: () => { S.quiz.idx--; render(); },
+  nextQ: () => { const Q = S.quiz; if (Q.mock) { const c = Q.secs[Q.sec]; Q.idx = c[Math.min(c.length - 1, c.indexOf(Q.idx) + 1)]; } else Q.idx++; render(); },
+  prevQ: () => { const Q = S.quiz; if (Q.mock) { const c = Q.secs[Q.sec]; Q.idx = c[Math.max(0, c.indexOf(Q.idx) - 1)]; } else Q.idx--; render(); },
   finishQuiz: () => finishQuiz(false),
 };
 document.addEventListener('click', e => {
@@ -1001,7 +1072,7 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   A[el.dataset.act]?.(el);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'chForm') ch.save(e); if (e.target.id === 'acForm') ach.submit(e); if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'mkForm') { e.preventDefault(); mk.save(new FormData(e.target)); } if (e.target.id === 'chForm') ch.save(e); if (e.target.id === 'acForm') ach.submit(e); if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'fQ' || id === 'qbQ') { S.form[id] = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#' + id); n.focus(); n.setSelectionRange(pos, pos); }
@@ -1044,6 +1115,8 @@ const ach = createAchievements({ S, get db() { return db; }, esc, modal, closeMo
 Object.assign(A, ach.actions);
 const ch = createChallenges({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, curYear: () => curYear() });
 Object.assign(A, ch.actions);
+const mk = createMock({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, curYear: () => curYear(), prof: id => prof(id), startMock: sid => startMock(sid) });
+Object.assign(A, mk.actions);
 const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 // ---------------- التطبيق على الجوال (PWA) ----------------
 let installEvt = null;

@@ -1,5 +1,5 @@
 // ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
-import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=25';
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=26';
 
 export const AB_KEYS = Object.keys(ABILITIES);
 
@@ -19,16 +19,18 @@ export const qById = id => QMAP[id];
 const shuffleArr = arr => { const a = [...arr]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // سحب اختبار متوازن: لكل قدرة PER_AXIS أسئلة (1 سهل، 2 متوسط، 2 صعب قدر الإمكان)
-export function drawTest(level) {
+export function drawTest(level, per = PER_AXIS, bySection = false) {
   const out = [];
   AB_KEYS.forEach(a => {
     const pool = CUR[level].filter(q => q.a === a);
-    const want = [[1, 1], [2, 2], [3, 2]], picked = [];
+    const easy = Math.max(1, Math.round(per / 4)), med = Math.ceil((per - easy) / 2);
+    const want = [[1, easy], [2, med], [3, per - easy - med]], picked = [];
     want.forEach(([d, n]) => shuffleArr(pool.filter(q => q.d === d)).slice(0, n).forEach(q => picked.push(q)));
-    shuffleArr(pool.filter(q => !picked.includes(q))).slice(0, PER_AXIS - picked.length).forEach(q => picked.push(q));
-    out.push(...picked.slice(0, PER_AXIS));
+    shuffleArr(pool.filter(q => !picked.includes(q))).slice(0, per - picked.length).forEach(q => picked.push(q));
+    const mine = picked.slice(0, per).sort((x, y) => x.d - y.d); // داخل القسم: من الأسهل إلى الأصعب
+    out.push(...(bySection ? mine : mine));
   });
-  return shuffleArr(out);
+  return bySection ? out : shuffleArr(out);
 }
 
 // تصحيح إجابات اختبار: answers = { qid: true/false } للأسئلة التي ظهرت للطالب

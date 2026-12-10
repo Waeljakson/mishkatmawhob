@@ -1,3 +1,4 @@
+export const SEATS = 20; // مقاعد كل قاعة
 // ===================== طبقة البيانات =====================
 // واجهة موحدة للوضعين: التجريبي (تخزين محلي في المتصفح) وFirebase.
 // نموذج Firebase:
@@ -7,7 +8,7 @@
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=25';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=26';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -20,9 +21,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'kashaf_db_v3';
 let mem = null;
 const L = () => {
-  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; return mem; }
+  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; mem.sessions = mem.sessions || {}; mem.bookings = mem.bookings || {}; return mem; }
   try { mem = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { mem = null; }
-  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; return mem;
+  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; mem.sessions = mem.sessions || {}; mem.bookings = mem.bookings || {}; return mem;
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* يبقى في الذاكرة */ } };
 
@@ -74,6 +75,23 @@ const local = {
   async listPub(kind) { return Object.values(L()[kind]); },
   async syncPub(ops) { ops.forEach(([kind, id, data]) => { if (data === null) delete L()[kind][id]; else L()[kind][id] = data; }); save(); },
   async updateResult(r, fields) { Object.assign(L().results[r.id], fields); save(); },
+  // جلسات الاختبار المدرسي وحجوزاتها
+  async listSessions() { return Object.values(L().sessions); },
+  async putSession(x) { x.id = x.id || uid(); L().sessions[x.id] = { ...(L().sessions[x.id] || {}), ...x }; save(); },
+  async deleteSession(id) { delete L().sessions[id]; Object.keys(L().bookings).filter(k => k.startsWith(id + '_')).forEach(k => delete L().bookings[k]); save(); },
+  async listBookings(sid) { return Object.values(L().bookings).filter(b => b.sessionId === sid); },
+  async getBooking(sid, key) { return L().bookings[sid + '_' + key] || null; },
+  async book(sid, b) {
+    const ses = L().sessions[sid];
+    if (!ses || !ses.bookingOpen) throw new Error('closed');
+    if (L().bookings[sid + '_' + b.studentKey]) return L().bookings[sid + '_' + b.studentKey];
+    const seat = (ses.booked || 0) + 1;
+    if (seat > ses.maxHalls * SEATS) throw new Error('full');
+    const hall = Math.floor((seat - 1) / SEATS) + 1;
+    const rec = { ...b, sessionId: sid, seat, hall, seatNo: seat - (hall - 1) * SEATS, at: new Date().toISOString() };
+    ses.booked = seat; L().bookings[sid + '_' + b.studentKey] = rec; save(); return rec;
+  },
+  async deleteBooking(sid, key) { delete L().bookings[sid + '_' + key]; save(); },
   async getSetting(id) { return (L().settingsX || {})[id] || null; },
   async putSetting(id, data) { L().settingsX = L().settingsX || {}; L().settingsX[id] = data; save(); },
   // الإعدادات والمعلمون
@@ -197,6 +215,27 @@ async function makeFirebase() {
     async listAnswers() { return all(F.collectionGroup(fs, 'answers')); },
     async listPub(kind) { return all(F.collection(fs, kind)); },
     async syncPub(ops) { await batchWrite(ops.map(([kind, id, data]) => [doc(kind, id), data === null ? null : JSON.parse(JSON.stringify(data))])); },
+    async listSessions() { return all(F.collection(fs, 'sessions')); },
+    async putSession(x) { x.id = x.id || uid(); await F.setDoc(doc('sessions', x.id), JSON.parse(JSON.stringify(x)), { merge: true }); },
+    async deleteSession(id) { const bs = await all(F.collection(fs, 'sessions', id, 'bookings')).catch(() => []); await batchWrite([...bs.map(b => [doc('sessions', id, 'bookings', b.id), null]), [doc('sessions', id), null]]); },
+    async listBookings(sid) { return all(F.collection(fs, 'sessions', sid, 'bookings')); },
+    async getBooking(sid, key) { const d = await F.getDoc(doc('sessions', sid, 'bookings', key)); return d.exists() ? { ...d.data(), id: d.id } : null; },
+    // الحجز في معاملة واحدة: يُقرأ عدد المحجوز ويُمنح الطالب المقعد التالي، فلا يحصل طالبان على المقعد نفسه
+    async book(sid, b) {
+      return F.runTransaction(fs, async tx => {
+        const sref = doc('sessions', sid), bref = doc('sessions', sid, 'bookings', b.studentKey);
+        const [ss, bs] = [await tx.get(sref), await tx.get(bref)];
+        if (bs.exists()) return { ...bs.data(), id: bs.id };
+        if (!ss.exists() || !ss.data().bookingOpen) throw new Error('closed');
+        const seat = (ss.data().booked || 0) + 1;
+        if (seat > ss.data().maxHalls * SEATS) throw new Error('full');
+        const hall = Math.floor((seat - 1) / SEATS) + 1;
+        const rec = { ...b, sessionId: sid, seat, hall, seatNo: seat - (hall - 1) * SEATS, at: new Date().toISOString() };
+        tx.set(bref, rec); tx.update(sref, { booked: seat });
+        return rec;
+      });
+    },
+    async deleteBooking(sid, key) { await F.deleteDoc(doc('sessions', sid, 'bookings', key)); },
     async updateResult(r, fields) { await F.updateDoc(doc('students', r.studentId, 'results', r.id), JSON.parse(JSON.stringify(fields))); },
     async getSetting(id) { const d = await F.getDoc(doc('settings', id)).catch(() => null); return d && d.exists() ? d.data() : null; },
     async putSetting(id, data) { await F.setDoc(doc('settings', id), JSON.parse(JSON.stringify(data))); },

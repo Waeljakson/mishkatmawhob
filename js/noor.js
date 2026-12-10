@@ -2,7 +2,7 @@
 // يقرأ الملف كما هو: ورقة «School Info» (مرحلة المدرسة) وورقة «Student Info Table»
 // (الجوال، الفصل، رقم الصف، اسم الطالب، رقم الطالب).
 // لا يُحفظ رقم الطالب (الهوية) في قاعدة البيانات؛ يُحفظ بصمة مشفّرة منه فقط لمطابقة الطالب عند الرفع التالي.
-import { STAGES } from './data.js?v=25';
+import { STAGES } from './data.js?v=26';
 
 const XLSX_URL = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 let loading = null;
