@@ -1,5 +1,5 @@
 // ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
-import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=26';
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=27';
 
 export const AB_KEYS = Object.keys(ABILITIES);
 

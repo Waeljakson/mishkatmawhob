@@ -1,7 +1,7 @@
 // ===================== التحديات الأسبوعية ولوحة الشرف =====================
 // المنسق ينشر تحديًا (سؤال مفتوح أو اختيار من متعدد) لمراحل محددة، والطلاب يجيبون،
 // ثم يقيّم المنسق كل إجابة بالنجوم (0–3) مع تعليق. لوحة الشرف عامة وتعرض الاسم الأول والحرف الأول من العائلة فقط.
-import { STAGES } from './data.js?v=26';
+import { STAGES } from './data.js?v=27';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const shortName = n => { const w = String(n || '').split(' ').filter(x => x && x !== 'بن'); return w.length > 1 ? `${w[0]} ${w[w.length - 1].replace(/^ال/, '').charAt(0)}.` : (w[0] || ''); };

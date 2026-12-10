@@ -1,17 +1,17 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=26';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=26';
-import { createMock, mockTotal } from './mock.js?v=26';
-import { db, initDB, uid } from './db.js?v=26';
-import { createAssistant } from './assistant.js?v=26';
-import { createQBank } from './qbank.js?v=26';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=26';
-import { createWhatsApp } from './whatsapp.js?v=26';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=26';
-import { buildReport } from './report.js?v=26';
-import { createAchievements } from './achievements.js?v=26';
-import { createChallenges } from './challenges.js?v=26';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=26';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=27';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=27';
+import { createMock, mockTotal } from './mock.js?v=27';
+import { db, initDB, uid } from './db.js?v=27';
+import { createAssistant } from './assistant.js?v=27';
+import { createQBank } from './qbank.js?v=27';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=27';
+import { createWhatsApp } from './whatsapp.js?v=27';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=27';
+import { buildReport } from './report.js?v=27';
+import { createAchievements } from './achievements.js?v=27';
+import { createChallenges } from './challenges.js?v=27';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=27';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -128,7 +128,7 @@ async function gradePending() {
     const ids = r.qids || Object.keys(r.picks || {});
     if (!ids.length || ids.some(id => !qById(id)?.o)) continue; // سؤال غير متاح للمصحّح
     const answers = {}, review = {};
-    ids.forEach(id => { const q = qById(id), pick = r.picks?.[id] || ''; answers[id] = pick === q.o[0]; if (!answers[id]) review[id] = { q: q.q, c: q.o[0], why: q.why || '', pick }; });
+    ids.forEach(id => { const q = qById(id), pick = r.picks?.[id] || ''; answers[id] = pick === q.o[0]; if (!answers[id]) review[id] = { q: q.q, c: q.o[0], why: q.why || '', pick, ...(q.img ? { img: q.img } : {}) }; });
     const { scores, total } = scoreTest(r.level, answers);
     const fields = { status: 'graded', answers, scores, total, review, gradedAt: new Date().toISOString().slice(0, 10) };
     try { await db.updateResult(r, fields); Object.assign(r, fields); } catch (e) { console.warn('grade', e); }
@@ -780,14 +780,19 @@ function viewTeacher() {
 }
 
 // ---------------- الطالب ----------------
+// نص القراءة وصورة السؤال (إن وُجدا) فوق نص السؤال
+function qMedia(q, withPassage = true) {
+  return (withPassage && q.p ? `<details class="passage" open><summary>📖 ${esc(q.pt ? 'نص القراءة: ' + q.pt : 'نص القراءة')}</summary><p>${esc(q.p)}</p></details>` : '');
+}
+const qImg = q => q.img ? `<img class="qimg" src="${esc(q.img)}" alt="شكل السؤال" loading="lazy">` : '';
 function reviewHTML(r) {
   if (!r.picks) return '';
-  const wrong = r.review ? Object.entries(r.review).map(([id, x]) => ({ id, q: x.q, o: [x.c], why: x.why })) : Object.keys(r.answers || {}).filter(id => !r.answers[id]).map(qById).filter(q => q && q.o);
+  const wrong = r.review ? Object.entries(r.review).map(([id, x]) => ({ id, q: x.q, o: [x.c], why: x.why, img: x.img })) : Object.keys(r.answers || {}).filter(id => !r.answers[id]).map(qById).filter(q => q && q.o);
   if (!wrong.length) return `<div class="card"><h3>🏆 مراجعة إجاباتك</h3><p>أجبت عن جميع الأسئلة إجابة صحيحة. ممتاز!</p></div>`;
   return `<div class="card"><h3>📝 راجع أخطاءك وتعلّم منها (${wrong.length})</h3>
     ${wrong.map(q => `<details><summary>${esc(q.q)}</summary>
       <p style="margin:8px 0 4px">إجابتك: <span style="color:var(--r)">${esc(r.picks[q.id] || 'لم تُجب')}</span> — الصحيحة: <b style="color:var(--g)">${esc(q.o[0])}</b></p>
-      <p class="muted" style="margin:0">💡 ${esc(q.why || '')}</p></details>`).join('')}</div>`;
+      ${qImg(q)}${q.why ? `<p class="muted" style="margin:0">💡 ${esc(q.why)}</p>` : ''}</details>`).join('')}</div>`;
 }
 function viewPractice(p) {
   const P = S.practice, level = p.level;
@@ -802,9 +807,9 @@ function viewPractice(p) {
   return `<div class="quiz"><div class="card">
     <div class="qhead"><span>تدريب — السؤال ${P.idx + 1} من ${P.qs.length} · ${ABILITIES[q.a].short} · ${['', 'سهل', 'متوسط', 'صعب'][q.d]}</span><span>✅ ${P.score}</span></div>
     ${bar(P.idx / P.qs.length * 100, 'var(--gold)')}
-    <div class="qtext">${esc(q.q)}</div>
+    ${qMedia(q)}<div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${q.opts.map(o => { const cls = picked ? (o === q.o[0] ? 'ok' : o === picked ? 'bad' : 'dim') : ''; return `<button class="opt ${cls}" data-act="practiceAnswer" data-v="${esc(o)}" ${picked ? 'disabled' : ''}>${esc(o)}</button>`; }).join('')}
-    ${picked ? `<div class="elig ${picked === q.o[0] ? 'ok' : 'no'}">${picked === q.o[0] ? '✅ إجابة صحيحة!' : '❌ الإجابة الصحيحة: <b>' + esc(q.o[0]) + '</b>'}<br>💡 ${esc(q.why || '')}</div>
+    ${picked ? `<div class="elig ${picked === q.o[0] ? 'ok' : 'no'}">${picked === q.o[0] ? '✅ إجابة صحيحة!' : '❌ الإجابة الصحيحة: <b>' + esc(q.o[0]) + '</b>'}${q.why ? '<br>💡 ' + esc(q.why) : ''}</div>
       <div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-act="practiceNext">${P.idx < P.qs.length - 1 ? 'السؤال التالي' : 'النتيجة'}</button></div>` : `<div class="row" style="margin-top:6px"><button class="btn ghost sm" data-act="endPractice">إنهاء التدريب</button></div>`}
   </div></div>`;
 }
@@ -895,7 +900,7 @@ function viewQuiz() {
   return `<div class="quiz"><div class="card">
     <div class="qhead"><span>السؤال ${Q.idx + 1} من ${Q.qs.length} · ${ABILITIES[q.a].short}</span><span>⏱ <span class="timer ${left < 120000 ? 'low' : ''}" id="timer">${tTxt}</span></span></div>
     ${bar(answered / Q.qs.length * 100)}
-    <div class="qtext">${esc(q.q)}</div>
+    ${qMedia(q)}<div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${q.opts.map(o => `<button class="opt ${Q.ans[q.id] === o ? 'sel' : ''}" data-act="answer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
     <div class="dots">${Q.qs.map((x, i) => `<button class="dot ${Q.ans[x.id] ? 'done' : ''} ${i === Q.idx ? 'cur' : ''}" data-act="goto" data-v="${i}">${i + 1}</button>`).join('')}</div>
     <div class="row"><button class="btn ghost" data-act="prevQ" ${Q.idx === 0 ? 'disabled' : ''}>السابق</button><span class="sp"></span>
@@ -911,7 +916,7 @@ function viewMock() {
     <div class="card">
     <div class="qhead"><span>🏫 الاختبار المحاكي · القسم ${Q.sec + 1} من ${Q.secs.length}: <b>${ABILITIES[a].name}</b> · السؤال ${pos + 1} من ${cur.length}</span><span>⏱ <span class="timer ${left < 60000 ? 'low' : ''}" id="timer">${tTxt}</span></span></div>
     ${bar(answered / cur.length * 100)}
-    <div class="qtext">${esc(q.q)}</div>
+    ${qMedia(q)}<div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${q.opts.map(o => `<button class="opt ${Q.ans[q.id] === o ? 'sel' : ''}" data-act="answer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
     <div class="dots">${cur.map((i, n) => `<button class="dot ${Q.ans[Q.qs[i].id] ? 'done' : ''} ${i === Q.idx ? 'cur' : ''}" data-act="goto" data-v="${i}">${n + 1}</button>`).join('')}</div>
     <div class="row"><button class="btn ghost" data-act="prevQ" ${pos === 0 ? 'disabled' : ''}>السابق</button><span class="sp"></span>
@@ -1090,6 +1095,7 @@ document.addEventListener('change', async e => {
   if (id === 'eStage') { S.form.eStage = v; S.form.eGrade = ''; render(); }
   if (id === 'eGrade') { S.form.eGrade = v; $('#eRes').innerHTML = eligibilityResult(S.form.eStage || prof(S.user?.id)?.stage, v); }
   if (id === 'stStage') $('#stGrade').innerHTML = STAGES[v].grades.map(g => `<option>${g}</option>`).join('');
+  if (id === 'qbFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; qb.importPreview(f); }
   if (id === 'noorFile' && e.target.files[0]) { const f = e.target.files[0]; e.target.value = ''; noorPreview(f); }
   if (id === 'restoreFile' && e.target.files[0]) {
     try { const d = JSON.parse(await e.target.files[0].text()); await importData(d); if (d.settings) await db.saveSettings(d.settings); await loadAll(); render(); toast('تمت الاستعادة'); } catch (err) { console.error(err); toast('الملف غير صالح'); }

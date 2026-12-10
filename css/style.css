@@ -530,3 +530,8 @@ body.can-install .install-btn{display:inline-block}
   body:has(.ticket):not(:has(.rep)) header,body:has(.ticket):not(:has(.rep)) .tabs,body:has(.ticket):not(:has(.rep)) .no-print,body:has(.ticket):not(:has(.rep)) .ai-fab,body:has(.ticket):not(:has(.rep)) .ai-panel,body:has(.ticket):not(:has(.rep)) footer{display:none!important}
   .ticket{box-shadow:none}.ticket *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+/* صور الأسئلة ونصوص القراءة */
+.qimg{display:block;max-width:100%;max-height:300px;margin:6px auto 12px;border-radius:12px;background:#fff;border:1px solid #e6ece8;padding:6px;object-fit:contain}
+.passage{background:#f3faf6;border:1px solid #cfe6d8;border-radius:14px;padding:10px 14px;margin-bottom:12px;line-height:2;font-size:15px}
+.passage summary{cursor:pointer;font-weight:800;color:#16603c}.passage p{margin:6px 0 0}
+div.passage b{display:block;color:#16603c;margin-bottom:4px}
