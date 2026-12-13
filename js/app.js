@@ -1,18 +1,18 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=29';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=29';
-import { createMock, mockTotal } from './mock.js?v=29';
-import { createCompetitions } from './competitions.js?v=29';
-import { db, initDB, uid } from './db.js?v=29';
-import { createAssistant } from './assistant.js?v=29';
-import { createQBank } from './qbank.js?v=29';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=29';
-import { createWhatsApp } from './whatsapp.js?v=29';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=29';
-import { buildReport } from './report.js?v=29';
-import { createAchievements } from './achievements.js?v=29';
-import { createChallenges } from './challenges.js?v=29';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=29';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=30';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=30';
+import { createMock, mockTotal } from './mock.js?v=30';
+import { createCompetitions } from './competitions.js?v=30';
+import { db, initDB, uid } from './db.js?v=30';
+import { createAssistant } from './assistant.js?v=30';
+import { createQBank } from './qbank.js?v=30';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=30';
+import { createWhatsApp } from './whatsapp.js?v=30';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=30';
+import { buildReport } from './report.js?v=30';
+import { createAchievements } from './achievements.js?v=30';
+import { createChallenges } from './challenges.js?v=30';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=30';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -1163,7 +1163,12 @@ const screenName = () => S.form.publicComps && !S.role ? 'دليل المساب�
 let installEvt = null;
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(e => console.warn('sw', e));
+// يتحقق المتصفح من نسخة جديدة في كل فتح (دون الاعتماد على ذاكرة المتصفح)، وتُحدَّث الصفحة مرة واحدة عند وصول نسخة جديدة
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded && !S.quiz) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(e => console.warn('sw', e));
+}
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.body.classList.add('can-install'); });
 window.addEventListener('appinstalled', () => { installEvt = null; document.body.classList.remove('can-install'); toast('تم تثبيت التطبيق ✓'); });
 A.installApp = async () => {
