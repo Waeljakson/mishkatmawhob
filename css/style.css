@@ -611,3 +611,20 @@ div.passage b{display:block;color:#16603c;margin-bottom:4px}
 .core{inset:95px;padding:0}
 .core img{width:64%;height:64%;max-width:none;max-height:none;object-fit:contain;transform:translateY(-2%)}
 @media (max-width:900px){.core{inset:78px}}
+.print-only{display:none}
+@media print{.print-only{display:inline}}
+.cp-noms{border-top:1px dashed #dfe8e3;padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.cp-nstat{display:flex;flex-wrap:wrap;gap:8px;font-size:12.5px}.cp-nstat span{background:#f4f7f5;border-radius:8px;padding:2px 8px}
+.cp-my{border-right:5px solid #f0a020;margin-bottom:14px}
+.cp-myrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 0;border-top:1px solid #eef2ef}.cp-myrow:first-of-type{border-top:0}
+.chip.on{background:#0b3d2e;color:#fff;border-color:#0b3d2e}
+/* متابعة مقياس موهبة */
+.mt-card{border-top:4px solid #f0a020}
+.mt-head{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap;margin-bottom:10px}.mt-head>div:first-child{flex:1;min-width:220px}
+.mt-count{display:flex;flex-direction:column;align-items:center;min-width:110px;padding:10px 14px;border-radius:16px;color:#fff;background:linear-gradient(135deg,#0b3d2e,#1f7a4d);box-shadow:0 10px 22px -12px #0b3d2e}
+.mt-count b{font-size:30px;line-height:1.1}.mt-count span{font-size:12px;opacity:.9;text-align:center}
+.mt-count.soon{background:linear-gradient(135deg,#f08a24,#f5c13b);color:#2b1a00}.mt-count.past{background:#eef3f0;color:#4a5a53;box-shadow:none}
+.mt-form details{background:#f7f9f8;border-radius:12px;padding:8px 12px;margin:6px 0 12px}.mt-form summary{cursor:pointer;font-weight:700;color:#16603c}
+.mt-reg{margin:0 0 10px!important;font-weight:700!important}
+.mt-journey{white-space:nowrap}.mt-journey span{display:inline-block;min-width:40px;text-align:center;background:#f1f5f3;border-radius:8px;padding:2px 6px;font-weight:700;font-size:13px}
+.mt-journey i{font-style:normal;color:#9aa8a1;margin:0 3px}.mt-journey span.mw{background:#fff3d6;color:#9a5b00}

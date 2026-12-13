@@ -8,7 +8,7 @@ export const SEATS = 20; // مقاعد كل قاعة
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=31';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=32';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -21,9 +21,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 const KEY = 'kashaf_db_v3';
 let mem = null;
 const L = () => {
-  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; mem.sessions = mem.sessions || {}; mem.bookings = mem.bookings || {}; return mem; }
+  if (mem) { mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; mem.sessions = mem.sessions || {}; mem.bookings = mem.bookings || {}; mem.compnoms = mem.compnoms || {}; return mem; }
   try { mem = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { mem = null; }
-  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; mem.sessions = mem.sessions || {}; mem.bookings = mem.bookings || {}; return mem;
+  mem = mem || { students: {}, results: {}, nominations: {}, staff: {}, settings: {} }; mem.questions = mem.questions || {}; mem.programs = mem.programs || {}; mem.achievements = mem.achievements || {}; mem.challenges = mem.challenges || {}; mem.answers = mem.answers || {}; mem.qpublic = mem.qpublic || {}; mem.qpractice = mem.qpractice || {}; mem.sessions = mem.sessions || {}; mem.bookings = mem.bookings || {}; mem.compnoms = mem.compnoms || {}; return mem;
 };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch (e) { /* يبقى في الذاكرة */ } };
 
@@ -41,7 +41,7 @@ const local = {
   async studentLogin(code, pin) { const s = Object.values(L().students).find(x => x.code === code.toUpperCase() && String(x.pin) === pin); return s ? s.id : null; },
   async loadStudent(key) {
     const d = L(); if (!d.students[key]) return null;
-    return { student: d.students[key], results: Object.values(d.results).filter(r => r.studentId === key), nominations: Object.values(d.nominations).filter(n => n.studentId === key), achievements: Object.values(d.achievements).filter(a => a.studentId === key), answers: Object.values(d.answers).filter(a => a.studentKey === key) };
+    return { student: d.students[key], results: Object.values(d.results).filter(r => r.studentId === key), nominations: Object.values(d.nominations).filter(n => n.studentId === key), achievements: Object.values(d.achievements).filter(a => a.studentId === key), comps: Object.values(d.compnoms).filter(c => c.studentId === key), answers: Object.values(d.answers).filter(a => a.studentKey === key) };
   },
   // قراءة شاملة للطاقم
   async loadAll() { const d = L(); return { students: Object.values(d.students), results: Object.values(d.results), nominations: Object.values(d.nominations) }; },
@@ -92,6 +92,10 @@ const local = {
     ses.booked = seat; L().bookings[sid + '_' + b.studentKey] = rec; save(); return rec;
   },
   async deleteBooking(sid, key) { delete L().bookings[sid + '_' + key]; save(); },
+  // ترشيحات المسابقات: مستند لكل (طالب × مسابقة) داخل مسار الطالب
+  async listCompNoms() { return Object.values(L().compnoms); },
+  async putCompNom(c) { c.id = c.compId; L().compnoms[c.studentId + '_' + c.compId] = { ...(L().compnoms[c.studentId + '_' + c.compId] || {}), ...c }; save(); },
+  async deleteCompNom(c) { delete L().compnoms[c.studentId + '_' + c.compId]; save(); },
   async getSetting(id) { return (L().settingsX || {})[id] || null; },
   async putSetting(id, data) { L().settingsX = L().settingsX || {}; L().settingsX[id] = data; save(); },
   // الإعدادات والمعلمون
@@ -162,8 +166,8 @@ async function makeFirebase() {
     async loadStudent(key) {
       const s = await F.getDoc(doc('students', key));
       if (!s.exists()) return null;
-      const [results, nominations, achievements] = await Promise.all([all(F.collection(fs, 'students', key, 'results')), all(F.collection(fs, 'students', key, 'nominations')), all(F.collection(fs, 'students', key, 'achievements')).catch(() => [])]);
-      return { student: { ...s.data(), id: key }, results, nominations, achievements };
+      const [results, nominations, achievements, comps] = await Promise.all([all(F.collection(fs, 'students', key, 'results')), all(F.collection(fs, 'students', key, 'nominations')), all(F.collection(fs, 'students', key, 'achievements')).catch(() => []), all(F.collection(fs, 'students', key, 'comps')).catch(() => [])]);
+      return { student: { ...s.data(), id: key }, results, nominations, achievements, comps };
     },
 
     async loadAll() {
@@ -235,6 +239,9 @@ async function makeFirebase() {
         return rec;
       });
     },
+    async listCompNoms() { return all(F.collectionGroup(fs, 'comps')); },
+    async putCompNom(c) { await F.setDoc(doc('students', c.studentId, 'comps', c.compId), JSON.parse(JSON.stringify({ ...c, id: c.compId })), { merge: true }); },
+    async deleteCompNom(c) { await F.deleteDoc(doc('students', c.studentId, 'comps', c.compId)); },
     async deleteBooking(sid, key) { await F.deleteDoc(doc('sessions', sid, 'bookings', key)); },
     async updateResult(r, fields) { await F.updateDoc(doc('students', r.studentId, 'results', r.id), JSON.parse(JSON.stringify(fields))); },
     async getSetting(id) { const d = await F.getDoc(doc('settings', id)).catch(() => null); return d && d.exists() ? d.data() : null; },

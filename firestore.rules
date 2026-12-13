@@ -91,6 +91,13 @@ service cloud.firestore {
         allow update: if isCoord() || (resource.data.verified == false && request.resource.data.verified == false && request.resource.data.studentId == key);
         allow delete: if isCoord() || resource.data.verified == false;
       }
+      // ترشيحات المسابقات: ينشئها المنسق، ويوافق عليها ولي الأمر (حقول الموافقة فقط)
+      match /comps/{cid} {
+        allow read: if true;
+        allow create, delete: if isCoord();
+        allow update: if isCoord()
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['parentOk', 'parentAt']);
+      }
       match /nominations/{nid} {
         allow read: if true;
         allow create, update: if (nid == 'parent' && request.resource.data.by == 'parent' && request.resource.data.studentId == key)
@@ -102,5 +109,6 @@ service cloud.firestore {
     match /{path=**}/nominations/{nid} { allow read: if isStaff(); }
     match /{path=**}/achievements/{aid} { allow read: if isStaff(); }
     match /{path=**}/answers/{aid} { allow read: if isStaff(); }
+    match /{path=**}/comps/{cid} { allow read: if isStaff(); }
   }
 }

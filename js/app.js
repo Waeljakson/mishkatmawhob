@@ -1,18 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=31';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=31';
-import { createMock, mockTotal } from './mock.js?v=31';
-import { createCompetitions } from './competitions.js?v=31';
-import { db, initDB, uid } from './db.js?v=31';
-import { createAssistant } from './assistant.js?v=31';
-import { createQBank } from './qbank.js?v=31';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=31';
-import { createWhatsApp } from './whatsapp.js?v=31';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=31';
-import { buildReport } from './report.js?v=31';
-import { createAchievements } from './achievements.js?v=31';
-import { createChallenges } from './challenges.js?v=31';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=31';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=32';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=32';
+import { createMock, mockTotal } from './mock.js?v=32';
+import { createCompetitions } from './competitions.js?v=32';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=32';
+import { db, initDB, uid } from './db.js?v=32';
+import { createAssistant } from './assistant.js?v=32';
+import { createQBank } from './qbank.js?v=32';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=32';
+import { createWhatsApp } from './whatsapp.js?v=32';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=32';
+import { buildReport } from './report.js?v=32';
+import { createAchievements } from './achievements.js?v=32';
+import { createChallenges } from './challenges.js?v=32';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=32';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -100,6 +101,7 @@ async function loadAll() {
     const curAll = S.allResults.filter(isCur);
     S.students = d ? [d.student] : []; S.results = curAll.filter(r => r.status !== 'pending'); S.nominations = d ? d.nominations.filter(isCur) : [];
     S.achievements = d ? (d.achievements || []) : [];
+    S.compNoms = d ? (d.comps || []) : [];
     S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults.filter(r => r.status !== 'pending')), achievements: S.achievements, testedCount: curAll.filter(r => r.kind !== 'mock').length, pending: curAll.some(r => r.status === 'pending'), eligible: isEligible(d.student) }] : [];
     if (d) await mk.loadMine(S.profiles[0]);
     return;
@@ -109,6 +111,7 @@ async function loadAll() {
   if (S.role === 'coordinator' && !S.settings.currentYear) { S.settings = { ...S.settings, currentYear: String(hijriYear()) }; try { await db.saveSettings(S.settings); } catch (e) { console.warn(e); } }
   ({ students: S.students, results: S.allResults, nominations: S.allNominations } = await db.loadAll());
   // المنصة للفئة المستهدفة فقط؛ من خرج منها (كالصف الثاني الثانوي) يبقى محفوظًا لكنه لا يظهر
+  try { S.compNoms = await db.listCompNoms(); } catch (e) { console.warn('compnoms', e); S.compNoms = []; }
   S.allStudentsRaw = S.students; S.outOfScope = S.students.filter(x => !isEligible(x)).length;
   S.students = S.students.filter(isEligible);
   await gradePending();
@@ -464,8 +467,9 @@ function profileHTML(p, coord) {
 
 // ---------------- المنسق ----------------
 function viewCoordinator() {
-  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['mock', 'الاختبار المدرسي'], ['challenges', 'التحديات'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['mock', 'الاختبار المدرسي'], ['challenges', 'التحديات'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['mwt', 'متابعة موهبة'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
   if (S.tab === 'comps') return t + cp.view('coordinator');
+  if (S.tab === 'mwt') return t + mt.coordView();
   const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, programs: pr.view, mock: mk.coordView, challenges: ch.coordView, wa: wa.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
   return t + body;
 }
@@ -657,7 +661,7 @@ async function saveStudent(e) {
   const old = S.students.find(s => s.id === id) || {};
   const obj = { ...old, id: id || undefined, name: f.get('name').trim(), stage: f.get('stage'), grade: f.get('grade'), section: f.get('section').trim(),
     phone: (f.get('phone') || '').replace(/\D/g, ''), academicAvg: f.get('academicAvg') ? Number(f.get('academicAvg')) : null, pin: f.get('pin').trim() || makePin(),
-    mawhiba: { registered: !!f.get('mreg'), score: f.get('mscore') ? Number(f.get('mscore')) : null } };
+    mawhiba: { ...(old.mawhiba || {}), registered: !!f.get('mreg'), score: f.get('mscore') ? Number(f.get('mscore')) : null } };
   if (!/^\d{6}$/.test(obj.pin)) return toast('الرقم السري يجب أن يكون 6 أرقام');
   if (!obj.code) obj.code = makeCode(new Set(S.students.map(s => s.code)));
   if (!obj.id) delete obj.id;
@@ -847,7 +851,8 @@ function viewStudent() {
   const p = prof(S.user.id);
   if (S.quiz) return viewQuiz();
   if (!p.eligible) return outOfScope(p);
-  const t = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
+  const t = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['mawhiba', 'اختبار موهبة'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
+  if (S.tab === 'mawhiba') return t + mt.card(p, 'student') + cp.myNoms(p, 'student');
   if (S.tab === 'booking') return t + mk.studentView(p, 'student');
   if (S.tab === 'comps') return t + cp.view('student', p);
   if (S.tab === 'achieve') return t + ach.listHTML(p.id, p.achievements, { canAdd: true }) + studentProgramsHTML(p, esc);
@@ -991,11 +996,8 @@ function viewParent() {
   if (S.tab === 'comps') return t + cp.view('parent', p);
   if (S.tab === 'practice') return t + `<div class="hint" style="margin:0 0 14px">👨‍👦 جلسة تدريب يحلّها ابنك بجوارك: اطلب منه أن يشرح لك طريقة تفكيره قبل أن تظهر الإجابة. نتائج التدريب لا تُسجَّل ولا تؤثر في تقريره.</div>` + viewPractice(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
-  if (S.tab === 'report') return t + ann + `<div class="card">${profileHTML(p, false)}</div>
-    <div class="card no-print"><h3>هل سجّل ابنك في مقياس موهبة؟</h3><div class="row">
-      <label style="display:flex;gap:8px;align-items:center;font-weight:400;margin:0"><input type="checkbox" id="pReg" style="width:auto" ${p.mawhiba?.registered ? 'checked' : ''}> نعم، سجّل</label>
-      <input id="pScore" type="number" min="1000" max="2000" placeholder="درجته في المقياس (بعد ظهورها)" value="${esc(p.mawhiba?.score ?? '')}" style="max-width:280px">
-      <button class="btn sm" data-act="saveMawhibaStatus">حفظ</button></div></div>`;
+  if (S.tab === 'report') return t + ann + cp.myNoms(p, 'parent') + `<div class="card">${profileHTML(p, false)}</div>
+    ${mt.card(p, 'parent')}`;
   if (S.tab === 'nominate') {
     const mine = p.nominations.find(n => n.by === 'parent');
     if (mine && !S.form.pTraits) S.form.pTraits = Object.fromEntries(mine.ratings.map((v, i) => [i, v]));
@@ -1111,7 +1113,7 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   A[el.dataset.act]?.(el);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'mkForm') { e.preventDefault(); mk.save(new FormData(e.target)); } if (e.target.id === 'chForm') ch.save(e); if (e.target.id === 'acForm') ach.submit(e); if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'mtForm') { e.preventDefault(); mt.save(new FormData(e.target), S.user.id); } if (e.target.id === 'mtFormC') { e.preventDefault(); mt.save(new FormData(e.target), e.target.dataset.id, true); } if (e.target.id === 'mkForm') { e.preventDefault(); mk.save(new FormData(e.target)); } if (e.target.id === 'chForm') ch.save(e); if (e.target.id === 'acForm') ach.submit(e); if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'fQ' || id === 'qbQ') { S.form[id] = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#' + id); n.focus(); n.setSelectionRange(pos, pos); }
@@ -1157,7 +1159,10 @@ const ch = createChallenges({ S, get db() { return db; }, esc, modal, closeModal
 Object.assign(A, ch.actions);
 const mk = createMock({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, curYear: () => curYear(), prof: id => prof(id), startMock: sid => startMock(sid) });
 Object.assign(A, mk.actions);
-const cp = createCompetitions({ S, esc });
+const cp = createCompetitions({ S, esc, get db() { return db; }, modal, closeModal, toast, reload: async () => { await loadAll(); render(); }, curYear: () => curYear() });
+Object.assign(A, cp.actions);
+const mt = createMawhibaTrack({ S, esc, get db() { return db; }, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); } });
+Object.assign(A, mt.actions);
 const screenName = () => S.form.publicComps && !S.role ? 'دليل المسابقات' : S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 // ---------------- التطبيق على الجوال (PWA) ----------------
 let installEvt = null;
