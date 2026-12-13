@@ -607,3 +607,7 @@ div.passage b{display:block;color:#16603c;margin-bottom:4px}
 @media (prefers-reduced-motion:reduce){.cta-main:after,.floaters i,.cb-cloud span,.feat{animation:none}}
 .qt-tx b{white-space:nowrap}
 @media (max-width:520px){.qtile{padding:10px;gap:9px}.qt-ic{width:40px;height:40px;font-size:20px;border-radius:12px}.qt-tx b{font-size:13.5px}}
+/* شعار الوحدة داخل الدائرة: يُصغَّر ليبقى بكامل نصه داخل الإطار */
+.core{inset:95px;padding:0}
+.core img{width:64%;height:64%;max-width:none;max-height:none;object-fit:contain;transform:translateY(-2%)}
+@media (max-width:900px){.core{inset:78px}}

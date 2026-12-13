@@ -2,9 +2,9 @@
 // المنسق ينشئ جلسات (تاريخ ووقت وعدد قاعات)، والطالب أو ولي أمره يحجز مقعدًا.
 // كل قاعة 20 مقعدًا: يأخذ كل حاجز المقعد التالي، فإذا امتلأت القاعة انتقل الحاجز التالي إلى قاعة جديدة تلقائيًا.
 // لا يبدأ الاختبار المحاكي إلا عندما «يتيح» المنسق الجلسة، ولمن حجز فيها فقط، ومرة واحدة.
-import { SITE } from './config.js?v=30';
-import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=30';
-import { SEATS } from './db.js?v=30';
+import { SITE } from './config.js?v=31';
+import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=31';
+import { SEATS } from './db.js?v=31';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const fmtDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };

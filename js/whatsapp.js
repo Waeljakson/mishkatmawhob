@@ -1,8 +1,8 @@
 // ===================== رسائل واتساب لأولياء الأمور =====================
 // تفتح رسالة جاهزة في واتساب لكل ولي أمر (wa.me) دون أي تكلفة أو خدمة خارجية.
 // يُسجَّل في سجل الطالب تاريخ إرسال كل نوع رسالة حتى لا تتكرر.
-import { SITE } from './config.js?v=30';
-import { STAGES, MAWHIBA } from './data.js?v=30';
+import { SITE } from './config.js?v=31';
+import { STAGES, MAWHIBA } from './data.js?v=31';
 
 export function normPhone(p) {
   let d = String(p || '').replace(/\D/g, '');
