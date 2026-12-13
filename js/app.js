@@ -1,17 +1,18 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=27';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=27';
-import { createMock, mockTotal } from './mock.js?v=27';
-import { db, initDB, uid } from './db.js?v=27';
-import { createAssistant } from './assistant.js?v=27';
-import { createQBank } from './qbank.js?v=27';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=27';
-import { createWhatsApp } from './whatsapp.js?v=27';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=27';
-import { buildReport } from './report.js?v=27';
-import { createAchievements } from './achievements.js?v=27';
-import { createChallenges } from './challenges.js?v=27';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=27';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=28';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=28';
+import { createMock, mockTotal } from './mock.js?v=28';
+import { createCompetitions } from './competitions.js?v=28';
+import { db, initDB, uid } from './db.js?v=28';
+import { createAssistant } from './assistant.js?v=28';
+import { createQBank } from './qbank.js?v=28';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=28';
+import { createWhatsApp } from './whatsapp.js?v=28';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=28';
+import { buildReport } from './report.js?v=28';
+import { createAchievements } from './achievements.js?v=28';
+import { createChallenges } from './challenges.js?v=28';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=28';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -261,7 +262,7 @@ function viewLogin() {
         <span class="pill">✨ منصة اكتشاف ورعاية الموهوبين</span>
         <h1 class="hero-h">كشّاف <span class="grad">الموهوبين</span></h1>
         <p class="hero-p">نكتشف الموهبة الكامنة في أبنائنا ${SCOPE_TEXT}، بمنهجية تجمع الاختبار والملاحظة والتحليل، ونرافقهم حتى يصلوا إلى «موهبة».</p>
-        <div class="hero-cta"><a href="#roles" class="btn big gold" data-act="scrollRoles">ابدأ الآن ←</a><button class="btn big glass" data-act="publicGuide">دليل التسجيل في موهبة</button>${isStandalone() ? '' : '<button class="btn big glass" data-act="installApp">📱 ثبّت التطبيق</button>'}</div>
+        <div class="hero-cta"><a href="#roles" class="btn big gold" data-act="scrollRoles">ابدأ الآن ←</a><button class="btn big glass" data-act="publicGuide">دليل التسجيل في موهبة</button><button class="btn big glass" data-act="publicComps">🏆 دليل المسابقات</button>${isStandalone() ? '' : '<button class="btn big glass" data-act="installApp">📱 ثبّت التطبيق</button>'}</div>
       </div>
       <div class="hero-art">
         <div class="orbit"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
@@ -294,6 +295,10 @@ function viewLogin() {
     <div class="abil">${Object.values(ABILITIES).map((a, i) => `<div class="ab" style="--c:${a.color}"><div class="ab-ic">${['📖', '📐', '🔬', '🧩'][i]}</div><h3>${a.name}</h3></div>`).join('')}</div>
   </section>
 
+  <section class="sec">
+    <div class="sec-h"><span class="pill dark">ما بعد الاكتشاف</span><h2>مسابقات نرشّح لها الموهوبين</h2><p>نسمو، وكانجارو، وكاوست، وبيبراس، والروبوت، وإبداع، وغيرها: لمن تناسب، وما المهارات المطلوبة</p></div>
+    <div style="text-align:center"><button class="btn big" data-act="publicComps">🏆 افتح دليل المسابقات</button></div>
+  </section>
   <section class="band">
     <div class="band-in"><div><h2>هل ابنك مؤهل للتسجيل في موهبة؟</h2><p>اعرف الصفوف المستهدفة، وخطوات التسجيل خطوة بخطوة، وموعد فتح التسجيل.</p></div>
     <button class="btn big gold" data-act="publicGuide">افتح دليل موهبة</button></div>
@@ -436,7 +441,8 @@ function profileHTML(p, coord) {
 
 // ---------------- المنسق ----------------
 function viewCoordinator() {
-  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['mock', 'الاختبار المدرسي'], ['challenges', 'التحديات'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  const t = tabs([['dash', 'لوحة المؤشرات'], ['students', 'الطلاب'], ['analysis', 'تحليل الاختبارات'], ['bank', 'بنك الأسئلة'], ['programs', 'برامج الرعاية'], ['mock', 'الاختبار المدرسي'], ['challenges', 'التحديات'], ['wa', 'رسائل واتساب'], ['noms', 'الترشيحات'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة'], ['settings', 'الإعدادات']]);
+  if (S.tab === 'comps') return t + cp.view('coordinator');
   const body = { dash: coordDash, students: coordStudents, analysis: coordAnalysis, bank: qb.view, programs: pr.view, mock: mk.coordView, challenges: ch.coordView, wa: wa.view, noms: coordNoms, guide: () => viewMawhiba(), settings: coordSettings }[S.tab]();
   return t + body;
 }
@@ -753,8 +759,9 @@ async function submitNomination(by, studentId, traits, key, byName, domain) {
 
 // ---------------- المعلم ----------------
 function viewTeacher() {
-  const t = tabs([['nominate', 'ترشيح طالب'], ['mine', 'ترشيحاتي'], ['alerts', 'طلاب يستحقون نظرة'], ...(S.user.canReview ? [['bank', 'بنك الأسئلة']] : [])]);
+  const t = tabs([['nominate', 'ترشيح طالب'], ['mine', 'ترشيحاتي'], ['alerts', 'طلاب يستحقون نظرة'], ['comps', 'المسابقات'], ...(S.user.canReview ? [['bank', 'بنك الأسئلة']] : [])]);
   if (S.tab === 'bank') return t + qb.view();
+  if (S.tab === 'comps') return t + cp.view('teacher');
   const sel = S.form.tStudent || '';
   if (S.tab === 'nominate') {
     const stage = S.form.tStage || '', dom = S.form.tDomain || 'cognitive';
@@ -817,8 +824,9 @@ function viewStudent() {
   const p = prof(S.user.id);
   if (S.quiz) return viewQuiz();
   if (!p.eligible) return outOfScope(p);
-  const t = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['guide', 'دليل موهبة']]);
+  const t = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
   if (S.tab === 'booking') return t + mk.studentView(p, 'student');
+  if (S.tab === 'comps') return t + cp.view('student', p);
   if (S.tab === 'achieve') return t + ach.listHTML(p.id, p.achievements, { canAdd: true }) + studentProgramsHTML(p, esc);
   if (S.tab === 'challenge') return t + ch.studentView(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
@@ -955,8 +963,9 @@ function outOfScope(p) {
 function viewParent() {
   const p = prof(S.user.id);
   if (!p.eligible) return outOfScope(p);
-  const t = tabs([['report', 'تقرير ابني'], ['booking', 'موعد الاختبار المدرسي'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  const t = tabs([['report', 'تقرير ابني'], ['booking', 'موعد الاختبار المدرسي'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
   if (S.tab === 'booking') return t + mk.studentView(p, 'parent');
+  if (S.tab === 'comps') return t + cp.view('parent', p);
   if (S.tab === 'practice') return t + `<div class="hint" style="margin:0 0 14px">👨‍👦 جلسة تدريب يحلّها ابنك بجوارك: اطلب منه أن يشرح لك طريقة تفكيره قبل أن تظهر الإجابة. نتائج التدريب لا تُسجَّل ولا تؤثر في تقريره.</div>` + viewPractice(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
   if (S.tab === 'report') return t + ann + `<div class="card">${profileHTML(p, false)}</div>
@@ -981,7 +990,8 @@ function render() {
   header();
   document.body.classList.remove('landing');
   if (S.form.publicGuide && !S.role) { app.innerHTML = `<button class="btn ghost sm no-print" data-act="backHome" style="margin-bottom:12px">→ رجوع</button>` + viewMawhiba(); return; }
-  document.body.classList.toggle('landing', !S.role && !S.form.publicGuide);
+  if (S.form.publicComps && !S.role) { app.innerHTML = `<button class="btn ghost sm no-print" data-act="backHome" style="margin-bottom:12px">→ رجوع</button>` + cp.view('public'); return; }
+  document.body.classList.toggle('landing', !S.role && !S.form.publicGuide && !S.form.publicComps);
   if (!S.role) { app.innerHTML = viewLogin(); return; }
   if ((S.role === 'parent' || S.role === 'student') && !prof(S.user.id)) { logout(); return; }
   app.innerHTML = { coordinator: viewCoordinator, teacher: viewTeacher, student: viewStudent, parent: viewParent }[S.role]();
@@ -1006,7 +1016,8 @@ const A = {
   pickRole: el => { S.form.loginRole = el.dataset.v; loginModal(el.dataset.v); },
   scrollRoles: () => $('#roles')?.scrollIntoView({ behavior: 'smooth' }),
   publicGuide: () => { S.form.publicGuide = true; render(); window.scrollTo(0, 0); },
-  backHome: () => { S.form.publicGuide = false; render(); window.scrollTo(0, 0); },
+  publicComps: () => { S.form.publicComps = true; render(); window.scrollTo(0, 0); },
+  backHome: () => { S.form.publicGuide = false; S.form.publicComps = false; render(); window.scrollTo(0, 0); },
   openStudent: el => modal(profileHTML(prof(el.dataset.id), S.role === 'coordinator')),
   addStudent: () => studentForm(),
   editStudent: el => studentForm(S.students.find(s => s.id === el.dataset.id)),
@@ -1123,7 +1134,8 @@ const ch = createChallenges({ S, get db() { return db; }, esc, modal, closeModal
 Object.assign(A, ch.actions);
 const mk = createMock({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, curYear: () => curYear(), prof: id => prof(id), startMock: sid => startMock(sid) });
 Object.assign(A, mk.actions);
-const screenName = () => S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
+const cp = createCompetitions({ S, esc });
+const screenName = () => S.form.publicComps && !S.role ? 'دليل المسابقات' : S.form.publicGuide && !S.role ? 'دليل موهبة' : !S.role ? 'الصفحة الرئيسية' : (document.querySelector('.tab.on')?.textContent || 'الرئيسية');
 // ---------------- التطبيق على الجوال (PWA) ----------------
 let installEvt = null;
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;

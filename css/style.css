@@ -535,3 +535,27 @@ body.can-install .install-btn{display:inline-block}
 .passage{background:#f3faf6;border:1px solid #cfe6d8;border-radius:14px;padding:10px 14px;margin-bottom:12px;line-height:2;font-size:15px}
 .passage summary{cursor:pointer;font-weight:800;color:#16603c}.passage p{margin:6px 0 0}
 div.passage b{display:block;color:#16603c;margin-bottom:4px}
+/* ===================== دليل المسابقات ===================== */
+.cp-sec{margin:22px 0}
+.cp-sec h2{display:flex;align-items:center;gap:10px;font-size:21px;margin:0 0 12px;color:#14261f;padding-bottom:8px;border-bottom:3px solid var(--cc)}
+.cp-sec h2 span{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--cc) 14%,#fff);font-size:22px}
+.cp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.cp-card{height:100%;box-sizing:border-box;background:#fff;border:1px solid #e3ebe6;border-top:5px solid var(--cc);border-radius:16px;padding:16px 18px;box-shadow:0 12px 30px -24px rgba(11,61,46,.55);display:flex;flex-direction:column;gap:8px;transition:transform .2s,box-shadow .2s}
+.cp-card:hover{transform:translateY(-3px);box-shadow:0 18px 36px -22px rgba(11,61,46,.55)}
+.cp-card.nofit{opacity:.62}
+.cp-top{display:flex;align-items:flex-start;gap:8px}.cp-top h3{flex:1;margin:0;font-size:17px;color:#0b3d2e}
+.cp-fit{font-size:12px;font-weight:700;padding:3px 10px;border-radius:20px;background:#e6f4ec;color:#1f7a4d;white-space:nowrap}
+.cp-card.nofit .cp-fit{background:#f1f1f1;color:#777}
+.cp-meta{display:flex;flex-direction:column;gap:3px;font-size:13.5px;color:#3b4b44}
+.cp-skills{margin:0;font-size:13.5px;line-height:1.8}
+.cp-note{margin:0;font-size:13px;line-height:1.8;color:#5a6a63;background:#f7f9f8;border-radius:10px;padding:8px 10px}
+.cp-reg{align-self:flex-start;font-size:12.5px;font-weight:700;padding:4px 10px;border-radius:10px}
+.cp-reg.open{background:#e6f4ec;color:#1f7a4d}.cp-reg.closed{background:#fff3e0;color:#9a5b00}
+.cp-axes{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+.cp-axes span{font-size:12px;padding:2px 9px;border-radius:20px;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);font-weight:700}
+.cp-cand{border-top:1px dashed #dfe8e3;padding-top:8px;font-size:13px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cp-cand small{color:#1f7a4d;font-weight:800}
+.cp-mine{border-right:5px solid #7b4de0;margin-bottom:14px}
+.cp-mine .chip{text-decoration:none}
+.chip{display:inline-flex;align-items:center;gap:5px;border:1px solid #d8e4dd;background:#f4f8f6;color:#14261f;border-radius:20px;padding:4px 11px;font:inherit;font-size:13px;cursor:pointer}
+.chip:hover{background:#e6f4ec;border-color:#9fd0b4}
