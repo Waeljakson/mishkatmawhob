@@ -762,3 +762,81 @@ body.landing .ai-fab{background:linear-gradient(135deg,#d4a64a,#f4d98f);color:#1
 .lx-card.wide{grid-column:1/-1;display:flex;align-items:center;gap:20px}
 .lx-card.wide h3{margin:0 0 4px}.lx-card.wide .lx-medal{flex:none}
 @media (max-width:560px){.lx-card.wide{flex-direction:column;align-items:flex-start}}
+
+/* ======================================================================
+   الهوية الفاخرة للصفحات الداخلية: ترويسة ورأس صفحة وتبويبات داكنة بالذهبي،
+   ومحتوى عاجي فاتح للقراءة المريحة
+   ====================================================================== */
+:root{--gold:#d4a64a;--gold2:#f4d98f;--gold3:#b88a32;--ivory:#fffdf7;--em:#0b3d2e;--em2:#0e5a40;
+  --goldgrad:linear-gradient(135deg,#f6dc93,#d4a64a 55%,#b88a32);--rainbow:linear-gradient(90deg,#b88a32,#f6dc93,#d4a64a,#f6dc93,#b88a32)}
+body:not(.landing){background:
+  radial-gradient(1000px 380px at 100% -5%,rgba(212,166,74,.14),transparent 60%),
+  radial-gradient(800px 380px at -5% 25%,rgba(14,90,64,.10),transparent 60%),
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23b88a32' stroke-opacity='.10' stroke-width='1'%3E%3Cpath d='M60 8l15 37 37 15-37 15-15 37-15-37L8 60l37-15z'/%3E%3Ccircle cx='60' cy='60' r='12'/%3E%3C/g%3E%3C/svg%3E"),
+  #f4efe2}
+/* الترويسة */
+body:not(.landing) .top{background:linear-gradient(180deg,rgba(4,23,15,.96),rgba(8,38,27,.94));backdrop-filter:blur(14px);box-shadow:0 10px 30px -18px #000}
+body:not(.landing) .top:after{background:var(--rainbow);height:2px}
+body:not(.landing) .brand b{color:#fbf7ec;font-family:'Reem Kufi','Cairo';font-weight:700;letter-spacing:.2px}
+body:not(.landing) .brand small{color:var(--gold2)}
+body:not(.landing) .who{color:#b9cdc3}
+body:not(.landing) .top .logo{background:#fbf7ec;box-shadow:0 0 0 1px rgba(212,166,74,.7)}
+body:not(.landing) .top .btn.ghost{color:var(--gold2);border-color:rgba(212,166,74,.45);background:rgba(255,255,255,.03)}
+body:not(.landing) .top .btn.ghost:hover{background:rgba(212,166,74,.12)}
+body:not(.landing) .top .mode{background:rgba(212,166,74,.15);color:var(--gold2)}
+body:not(.landing) .top .mode.live{background:rgba(143,227,180,.12);color:#8fe3b4}
+/* رأس الصفحة */
+.phero{border-radius:28px;border:1px solid rgba(212,166,74,.45);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%23d4a64a' stroke-opacity='.13' stroke-width='1'%3E%3Cpath d='M60 8l15 37 37 15-37 15-15 37-15-37L8 60l37-15z'/%3E%3Crect x='35' y='35' width='50' height='50' transform='rotate(45 60 60)'/%3E%3Ccircle cx='60' cy='60' r='12'/%3E%3C/g%3E%3C/svg%3E"),
+    radial-gradient(520px 260px at 0% 0%,rgba(212,166,74,.28),transparent 60%),radial-gradient(520px 280px at 100% 100%,rgba(18,120,84,.45),transparent 60%),
+    linear-gradient(135deg,#04170f,#0b3d2e 55%,#082a1f);
+  box-shadow:0 30px 60px -30px rgba(4,23,15,.9),inset 0 1px 0 rgba(246,220,147,.18)}
+.phero:after{background-image:none}
+.pb.b1{background:#d4a64a;opacity:.35}.pb.b2{background:#1b8a63;opacity:.35}
+.phero h1{font-family:'Reem Kufi','Cairo';font-size:32px;font-weight:700;
+  background:linear-gradient(100deg,#fbf7ec 0%,#fbf7ec 40%,#f6dc93 55%,#fbf7ec 70%);background-size:220% auto;-webkit-background-clip:text;background-clip:text;color:transparent;animation:lxShimmer 7s linear infinite}
+.phero p{color:#c9dbd1;opacity:1}
+.pchip{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(212,166,74,.38)}
+.pci{background:radial-gradient(circle at 35% 30%,#16533e,#06201a);box-shadow:0 0 0 1.5px #d4a64a}
+.pchip b{color:var(--gold2)}.pchip small{color:#c9dbd1;opacity:1}
+/* التبويبات */
+.tabs{background:linear-gradient(180deg,#0a3326,#072619);border:1px solid rgba(212,166,74,.35);box-shadow:0 16px 34px -18px rgba(4,23,15,.9)}
+.tab{color:#c3d6cc}
+.tab:not(.on):hover{background:rgba(212,166,74,.12);color:var(--gold2)}
+.tab.on{background:var(--goldgrad);color:#1d1503;box-shadow:0 6px 16px -8px rgba(212,166,74,.9)}
+/* العناوين */
+.wrap>h1,.row>div>h1,h1{color:var(--em)}
+.wrap>h1,.row>div>h1{font-family:'Reem Kufi','Cairo';font-weight:700;font-size:28px}
+.wrap>h1:before,.row>div>h1:before{background:var(--goldgrad);width:4px}
+/* البطاقات */
+.card{background:var(--ivory);border:1px solid rgba(184,138,50,.22);box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 14px 34px -20px rgba(4,23,15,.35)}
+.card:hover{box-shadow:0 1px 0 rgba(255,255,255,.8) inset,0 20px 40px -20px rgba(4,23,15,.42)}
+.card h3{color:var(--em)}
+.kpi{background:linear-gradient(180deg,#fffdf7,#fbf6e8);border:1px solid rgba(184,138,50,.25);box-shadow:0 12px 30px -18px rgba(4,23,15,.4)}
+.kpi:before{background:var(--goldgrad);height:3px}
+.kpi .v{color:var(--em);font-family:'Cairo';font-weight:800}
+.tbl{background:var(--ivory);border-color:rgba(184,138,50,.25)}
+.tbl th{background:#f6efdc;color:#5b4413}
+/* الأزرار والحقول */
+.btn{background:linear-gradient(135deg,#0e5a40,#0b3d2e);color:#fbf7ec;box-shadow:0 8px 18px -10px rgba(4,23,15,.8)}
+.btn:hover{filter:brightness(1.12)}
+.btn.gold{background:var(--goldgrad);color:#1d1503;box-shadow:0 10px 26px -10px rgba(212,166,74,.9)}
+.btn.sec{background:var(--ivory);color:var(--em);border:1px solid var(--gold)}
+.btn.sec:hover{background:#f8efd6}
+.btn.ghost{background:transparent;color:#5c6b63;border-color:rgba(184,138,50,.35)}
+.btn.ghost:hover{background:#f8f1de;color:var(--em)}
+.btn.red,.btn.danger{background:linear-gradient(135deg,#c8372d,#9e2a22);color:#fff}
+.btn.ghost.danger{background:transparent;color:#b03a2e}
+input,select,textarea{background:#fffefb;border-color:#e3d9bf}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(212,166,74,.25);border-color:var(--gold)}
+.chip{background:#fbf6e8;border-color:#e6d6ad}.chip:hover{background:#f6ecd0;border-color:var(--gold)}
+.chip.on{background:var(--em);border-color:var(--em);color:var(--gold2)}
+/* النوافذ */
+.modal>.box{background:var(--ivory);border-top:4px solid var(--gold);box-shadow:0 40px 80px -30px rgba(4,23,15,.75)}
+.modal{background:rgba(4,23,15,.55)}
+.hint{background:#fbf3dc;color:#6b4f12;border:1px solid #efdcab}
+/* المساعد */
+body:not(.landing) .ai-fab{background:linear-gradient(135deg,#0e5a40,#04170f);color:var(--gold2);box-shadow:0 0 0 1.5px #d4a64a,0 16px 30px -12px rgba(4,23,15,.8)}
+/* الطباعة: خلفية بيضاء دائمًا */
+@media print{body:not(.landing){background:#fff!important}.card,.kpi,.tbl{box-shadow:none!important;background:#fff!important}.modal{background:none!important}.modal>.box{border-top:0!important;background:#fff!important}}
