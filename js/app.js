@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=32';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=32';
-import { createMock, mockTotal } from './mock.js?v=32';
-import { createCompetitions } from './competitions.js?v=32';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=32';
-import { db, initDB, uid } from './db.js?v=32';
-import { createAssistant } from './assistant.js?v=32';
-import { createQBank } from './qbank.js?v=32';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=32';
-import { createWhatsApp } from './whatsapp.js?v=32';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=32';
-import { buildReport } from './report.js?v=32';
-import { createAchievements } from './achievements.js?v=32';
-import { createChallenges } from './challenges.js?v=32';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=32';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=33';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=33';
+import { createMock, mockTotal } from './mock.js?v=33';
+import { createCompetitions } from './competitions.js?v=33';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=33';
+import { db, initDB, uid } from './db.js?v=33';
+import { createAssistant } from './assistant.js?v=33';
+import { createQBank } from './qbank.js?v=33';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=33';
+import { createWhatsApp } from './whatsapp.js?v=33';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=33';
+import { buildReport } from './report.js?v=33';
+import { createAchievements } from './achievements.js?v=33';
+import { createChallenges } from './challenges.js?v=33';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=33';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -251,87 +251,95 @@ function viewLogin() {
     ['🏅', 'مؤشر الموهبة', 'مؤشر مركّب من الاختبار وملاحظة المعلم وولي الأمر.'],
     ['🌱', 'الرعاية والمتابعة', 'توصيات رعاية، وترشيح لموهبة، ومتابعة عبر السنوات.'],
   ];
+  const AB = Object.values(ABILITIES), ABIC = ['📖', '📐', '🔬', '🧩'];
+  // أسطرلاب ذهبي: حلقات متدرجة تدور ببطء، والقدرات الأربع كواكب على مداراتها
+  const ticks = Array.from({ length: 72 }, (_, i) => { const a = i * 5 * Math.PI / 180, r1 = 232, r2 = i % 6 ? 224 : 214; return `<line x1="${250 + r1 * Math.cos(a)}" y1="${250 + r1 * Math.sin(a)}" x2="${250 + r2 * Math.cos(a)}" y2="${250 + r2 * Math.sin(a)}"/>`; }).join('');
+  const nums = ['١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩', '١٠', '١١', '١٢'].map((n, i) => { const a = (i * 30 - 90) * Math.PI / 180; return `<text x="${250 + 200 * Math.cos(a)}" y="${250 + 200 * Math.sin(a) + 5}">${n}</text>`; }).join('');
+  const star = (cx, cy, r) => { const p = []; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, rr = i % 2 ? r * 0.62 : r; p.push(`${(cx + rr * Math.cos(a)).toFixed(1)},${(cy + rr * Math.sin(a)).toFixed(1)}`); } return `<polygon points="${p.join(' ')}"/>`; };
+  const astro = `<svg class="lx-astro" viewBox="0 0 500 500" aria-hidden="true">
+    <defs><linearGradient id="lxg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dc93"/><stop offset=".5" stop-color="#d4a64a"/><stop offset="1" stop-color="#8f6a22"/></linearGradient>
+      <radialGradient id="lxc" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#1b6b4f"/><stop offset="1" stop-color="#062019"/></radialGradient></defs>
+    <circle cx="250" cy="250" r="246" fill="url(#lxc)" opacity=".55"/>
+    <g class="lx-rot1" stroke="url(#lxg)" fill="none"><circle cx="250" cy="250" r="236" stroke-width="1.5"/><circle cx="250" cy="250" r="210" stroke-width=".8" opacity=".6"/><g stroke-width="1.2">${ticks}</g></g>
+    <g class="lx-rot2" fill="#e9c877" font-size="15" font-family="Cairo" text-anchor="middle" opacity=".85">${nums}</g>
+    <g class="lx-rot3" stroke="url(#lxg)" fill="none" stroke-width="1"><circle cx="250" cy="250" r="160" stroke-dasharray="2 7"/><ellipse cx="250" cy="250" rx="160" ry="62" opacity=".55"/><ellipse cx="250" cy="250" rx="62" ry="160" opacity=".55"/>${star(250, 250, 120).replace('<polygon', '<polygon opacity=".35"')}</g>
+    <circle cx="250" cy="250" r="92" fill="#fbf7ec" stroke="url(#lxg)" stroke-width="4"/><circle cx="250" cy="250" r="100" fill="none" stroke="url(#lxg)" stroke-width="1" opacity=".7"/>
+  </svg>`;
   return `
-  <section class="hero">
-    <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="blob b4"></div>
-    <div class="hero-grid"></div>
-    <nav class="hnav">
-      <div class="hlogos"><span class="glass-logo"><img src="assets/logo.png" alt="شعار مجمع مدارس مشكاة الشعلة الأهلية"></span><span class="glass-logo"><img src="assets/gifted.png" alt="شعار وحدة رعاية الموهوبين"></span></div>
-      <div class="hnav-t"><b>${SITE.schoolName}</b><small>وحدة رعاية الموهوبين</small></div>
-      <span class="mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? '● متصل' : 'وضع تجريبي'}</span>
+  <section class="lx-hero">
+    <div class="lx-pattern" aria-hidden="true"></div><div class="lx-glow g1"></div><div class="lx-glow g2"></div>
+    <div class="lx-stars" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<i style="--x:${(i * 37) % 100}%;--y:${(i * 53) % 100}%;--d:${(i % 7) * 0.6}s;--s:${1 + (i % 3)}px"></i>`).join('')}</div>
+    <nav class="lx-nav">
+      <div class="lx-brand"><span class="lx-logo"><img src="assets/logo.png" alt="شعار مجمع مدارس مشكاة الشعلة الأهلية"></span><span class="lx-logo"><img src="assets/gifted.png" alt="شعار وحدة رعاية الموهوبين"></span>
+        <div><b>${SITE.schoolName}</b><small>وحدة رعاية الموهوبين</small></div></div>
+      <span class="lx-mode ${db.mode === 'firebase' ? 'live' : ''}">${db.mode === 'firebase' ? '● متصل' : 'وضع تجريبي'}</span>
     </nav>
-    <div class="hero-in">
-      <div class="hero-txt">
-        <span class="pill">✨ منصة اكتشاف ورعاية الموهوبين</span>
-        <h1 class="hero-h">كشّاف <span class="grad">الموهوبين</span></h1>
-        <p class="hero-p">نكتشف الموهبة الكامنة في أبنائنا ${SCOPE_TEXT}، بمنهجية تجمع الاختبار والملاحظة والتحليل، ونرافقهم حتى يصلوا إلى «موهبة».</p>
-        <div class="hero-cta"><a href="#roles" class="btn big gold cta-main" data-act="scrollRoles">ابدأ الآن <span class="cta-arr">←</span></a><span class="cta-hint">اختر بوابتك: ولي أمر، طالب، معلم، منسق</span></div>
-        <div class="qtiles">
-          <button class="qtile" data-act="publicGuide" style="--t1:#2b9fd8;--t2:#5fd0c5"><span class="qt-ic">📘</span><span class="qt-tx"><b>دليل موهبة</b><small>خطوات التسجيل</small></span></button>
-          <button class="qtile" data-act="publicComps" style="--t1:#f08a24;--t2:#f5c13b"><span class="qt-ic">🏆</span><span class="qt-tx"><b>دليل المسابقات</b><small>13 مسابقة</small></span></button>
-          ${isStandalone() ? '' : '<button class="qtile" data-act="installApp" style="--t1:#6cb33f;--t2:#1f9d6b"><span class="qt-ic">📱</span><span class="qt-tx"><b>ثبّت التطبيق</b><small>على جوالك</small></span></button>'}
+    <div class="lx-in">
+      <div class="lx-txt">
+        <div class="lx-eyebrow"><i></i>منصة اكتشاف ورعاية الموهوبين<i></i></div>
+        <h1 class="lx-h1">كشّاف<br><span>الموهوبين</span></h1>
+        <p class="lx-lead">نكتشف الموهبة الكامنة في أبنائنا ${SCOPE_TEXT}، بمنهجية تجمع الاختبار والملاحظة والتحليل، ونرافقهم حتى يصلوا إلى «موهبة».</p>
+        <div class="lx-cta">
+          <a href="#roles" class="lx-btn gold" data-act="scrollRoles"><span>ابدأ الآن</span><b>←</b></a>
+          <button class="lx-btn line" data-act="publicGuide"><span>📘 دليل موهبة</span></button>
+          <button class="lx-btn line" data-act="publicComps"><span>🏆 دليل المسابقات</span></button>
         </div>
+        ${isStandalone() ? '' : '<button class="lx-install" data-act="installApp">📱 ثبّت المنصة كتطبيق على جوالك</button>'}
       </div>
-      <div class="hero-art">
-        <div class="floaters" aria-hidden="true"><i class="f1">∑</i><i class="f2">⚙️</i><i class="f3">💡</i><i class="f4">π</i><i class="f5">🔭</i><i class="f6">✦</i></div>
-        <div class="orbit"><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
-          <div class="core"><img src="assets/gifted.png" alt=""></div>
-          ${Object.entries(ABILITIES).map(([k, a], i) => `<div class="sat s${i}" style="--c:${a.color}"><b>${['📖', '📐', '🔬', '🧩'][i]}</b><span>${a.short}</span></div>`).join('')}
-        </div>
+      <div class="lx-art">
+        ${astro}
+        <img class="lx-core" src="assets/gifted.png" alt="">
+        <div class="lx-orbit">${AB.map((a, i) => `<div class="lx-planet p${i}" style="--c:${a.color}"><span>${ABIC[i]}</span><b>${a.short}</b></div>`).join('')}</div>
       </div>
     </div>
-    <div class="stats">
-      <div><i>🎓</i><b>7</b><span>صفوف من الرابع حتى الأول الثانوي</span></div><div><i>🧠</i><b>4</b><span>قدرات عقلية</span></div><div><i>🔎</i><b>3</b><span>مصادر للكشف</span></div><div><i>🏆</i><b>13</b><span>مسابقة في الدليل</span></div>
-    </div>
-    <svg class="wave" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0,40 C240,90 480,0 720,30 C960,60 1200,10 1440,45 L1440,90 L0,90 Z"/></svg>
+    <div class="lx-stats">${[['7', 'صفوف دراسية', 'من الرابع الابتدائي حتى الأول الثانوي'], ['4', 'قدرات عقلية', 'محاور مقياس موهبة'], ['3', 'مصادر للكشف', 'اختبار، معلم، ولي أمر'], ['13', 'مسابقة', 'في دليل المسابقات']].map(([n, t, d]) => `<div><b>${n}</b><span>${t}</span><small>${d}</small></div>`).join('')}</div>
   </section>
 
-
-  <section class="sec" id="roles">
-    <div class="sec-h"><span class="pill dark">بوابات الدخول</span><h2>من أنت؟</h2><p>اختر بوابتك للدخول إلى المنصة</p></div>
-    <div class="roles2">${Object.entries(ROLES).map(([k, R]) => `
-      <div class="role2" data-act="pickRole" data-v="${k}">
-        <div class="r-ic" style="background:${R.g}">${R.ic}</div>
-        <h3>${R.t}</h3><p>${R.d}</p><span class="r-go">دخول ←</span>
-      </div>`).join('')}</div>
+  <div class="lx-page">
+  <section class="lx-sec" id="roles">
+    <div class="lx-head"><span class="lx-kick">بوابات الدخول</span><h2>من أنت؟</h2><p>اختر بوابتك للدخول إلى المنصة</p></div>
+    <div class="lx-roles">${Object.entries(ROLES).map(([k, R], i) => `
+      <button class="lx-role" data-act="pickRole" data-v="${k}" style="--i:${i}">
+        <span class="lx-medal">${R.ic}</span><h3>${R.t}</h3><p>${R.d}</p><span class="lx-go">دخول <b>←</b></span>
+      </button>`).join('')}</div>
   </section>
 
-  <section class="sec alt feats-sec">
-    <div class="sec-h"><span class="pill dark">ماذا تقدم المنصة؟</span><h2>كل ما يحتاجه الموهوب في مكان واحد</h2><p>من اكتشاف الموهبة إلى رعايتها والمنافسة بها</p></div>
-    <div class="feats">${[
-      ['🧠', 'اختبار قدرات تجريبي', 'على محاور مقياس موهبة الأربعة، بنتيجة وخريطة قدرات لكل طالب.', '#2b9fd8', '#5fd0c5'],
-      ['🏫', 'اختبار محاكٍ في المدرسة', 'احجز مقعدك، واستلم تذكرة بالقاعة والمقعد، واختبر بأقسام موقوتة.', '#7b4de0', '#b38cff'],
-      ['🎯', 'تدريب حر بلا حدود', 'مئات الأسئلة من حقائب الوحدة، بالأشكال ونصوص القراءة.', '#13a36e', '#7ed9a8'],
-      ['📊', 'تقرير لولي الأمر', 'المئين والقدرات والتوصيات، ودليل التسجيل في موهبة خطوة بخطوة.', '#f08a24', '#f5c13b'],
-      ['🏆', 'المسابقات والتحديات', 'دليل المسابقات المناسبة لكل صف، وتحدٍّ أسبوعي ولوحة شرف.', '#c8372d', '#ff8a6b'],
-      ['🤖', 'مساعد ذكي «نبيه»', 'يجيب عن أسئلتك عن المنصة وموهبة في أي وقت.', '#0b7a8a', '#5fd0c5'],
-    ].map(([ic, t, d, c1, c2], i) => `<div class="feat" style="--c1:${c1};--c2:${c2};--i:${i}"><div class="feat-ic"><span>${ic}</span></div><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
+  <section class="lx-sec">
+    <div class="lx-head"><span class="lx-kick">ماذا تقدم المنصة؟</span><h2>كل ما يحتاجه الموهوب في مكان واحد</h2><p>من اكتشاف الموهبة إلى رعايتها والمنافسة بها</p></div>
+    <div class="lx-bento">${[
+      ['🧠', 'اختبار قدرات تجريبي', 'على محاور مقياس موهبة الأربعة، بنتيجة مئينية وخريطة قدرات لكل طالب.', 'big'],
+      ['🏫', 'اختبار محاكٍ في المدرسة', 'حجز المقعد، وتذكرة بالقاعة، وأقسام موقوتة كالمقياس الحقيقي.', ''],
+      ['🎯', 'تدريب حر', 'مئات الأسئلة من حقائب الوحدة، بالأشكال ونصوص القراءة.', ''],
+      ['📊', 'تقرير لولي الأمر', 'المئين والقدرات والتوصيات، ومتابعة موعد اختبار موهبة ونتيجته.', ''],
+      ['🏆', 'المسابقات والتحديات', 'ترشيح بموافقة ولي الأمر، وتحدٍّ أسبوعي ولوحة شرف.', ''],
+      ['🤖', 'المساعد الذكي «نبيه»', 'يجيب عن أسئلتك عن المنصة وموهبة في أي وقت، بلغة بسيطة.', 'wide'],
+    ].map(([ic, t, d, cls], i) => `<div class="lx-card ${cls}" style="--i:${i}"><span class="lx-medal sm">${ic}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div>
   </section>
 
-  <section class="sec">
-    <div class="sec-h"><span class="pill dark">منهجية الكشف</span><h2>كيف نكتشف الموهوب؟</h2><p>خمس مراحل متكاملة، لأن الموهبة لا يكشفها اختبار واحد</p></div>
-    <div class="journey">${steps.map((st, i) => `<div class="jstep"><div class="jn">${i + 1}</div><div class="ji">${st[0]}</div><h3>${st[1]}</h3><p>${st[2]}</p></div>`).join('')}</div>
+  <section class="lx-sec">
+    <div class="lx-head"><span class="lx-kick">منهجية الكشف</span><h2>كيف نكتشف الموهوب؟</h2><p>خمس مراحل متكاملة، لأن الموهبة لا يكشفها اختبار واحد</p></div>
+    <div class="lx-path">${steps.map((st, i) => `<div class="lx-step" style="--i:${i}"><div class="lx-dia"><span>${i + 1}</span></div><div class="lx-sic">${st[0]}</div><h3>${st[1]}</h3><p>${st[2]}</p></div>`).join('')}</div>
   </section>
 
-  <section class="sec">
-    <div class="sec-h"><span class="pill dark">ماذا نقيس؟</span><h2>القدرات الأربع</h2><p>نفس محاور مقياس موهبة للقدرات العقلية المتعددة</p></div>
-    <div class="abil">${Object.values(ABILITIES).map((a, i) => `<div class="ab" style="--c:${a.color}"><div class="ab-ic">${['📖', '📐', '🔬', '🧩'][i]}</div><h3>${a.name}</h3><p class="ab-d">${['المفردات والتناظر وفهم المقروء', 'الأنماط العددية والتصور المكاني', 'الظواهر العلمية والآلات والقوى', 'التفكير المرن وحل المشكلات'][i]}</p></div>`).join('')}</div>
+  <section class="lx-sec">
+    <div class="lx-head"><span class="lx-kick">ماذا نقيس؟</span><h2>القدرات الأربع</h2><p>نفس محاور مقياس موهبة للقدرات العقلية المتعددة</p></div>
+    <div class="lx-abil">${AB.map((a, i) => `<div class="lx-ab" style="--c:${a.color}"><span class="lx-abic">${ABIC[i]}</span><h3>${a.name}</h3><p>${['المفردات والتناظر وفهم المقروء', 'الأنماط العددية والتصور المكاني', 'الظواهر العلمية والآلات والقوى', 'التفكير المرن وحل المشكلات'][i]}</p></div>`).join('')}</div>
   </section>
 
-  <section class="sec">
-    <div class="comp-band">
-      <div class="cb-txt"><span class="pill dark">ما بعد الاكتشاف</span><h2>مسابقات نرشّح لها الموهوبين</h2><p>لمن تناسب كل مسابقة، وما المهارات التي تحتاجها، ومتى يفتح التسجيل.</p>
-        <button class="btn big" data-act="publicComps">🏆 افتح دليل المسابقات</button></div>
-      <div class="cb-cloud">${['نسمو', 'كانجارو', 'كاوست', 'موهوب', 'بيبراس', 'WRO', 'FIRST', 'إبداع', 'SRSI', 'ELO', 'Spelling Bee'].map((n, i) => `<span style="--i:${i}">${n}</span>`).join('')}</div>
-    </div>
-  </section>
-  <section class="band">
-    <div class="band-in"><div><h2>هل ابنك مؤهل للتسجيل في موهبة؟</h2><p>اعرف الصفوف المستهدفة، وخطوات التسجيل خطوة بخطوة، وموعد فتح التسجيل.</p></div>
-    <button class="btn big gold" data-act="publicGuide">افتح دليل موهبة</button></div>
+  <section class="lx-sec lx-comp">
+    <div class="lx-head"><span class="lx-kick">ما بعد الاكتشاف</span><h2>مسابقات نرشّح لها الموهوبين</h2><p>لمن تناسب كل مسابقة، وما المهارات التي تحتاجها، ومتى يفتح التسجيل</p></div>
+    <div class="lx-marquee"><div>${[0, 1].map(() => ['نسمو', 'كانجارو موهبة', 'كاوست للرياضيات', 'موهوب', 'بيبراس', 'أولمبياد الروبوت WRO', 'FIRST', 'إبداع', 'SRSI', 'ELO', 'Spelling Bee'].map(n => `<span>✦ ${n}</span>`).join('')).join('')}</div></div>
+    <div style="text-align:center;margin-top:26px"><button class="lx-btn gold" data-act="publicComps"><span>🏆 افتح دليل المسابقات</span><b>←</b></button></div>
   </section>
 
-  <footer class="foot">
-    <div class="hlogos"><span class="glass-logo"><img src="assets/logo.png" alt=""></span><span class="glass-logo"><img src="assets/gifted.png" alt=""></span></div>
+  <section class="lx-band">
+    <div><h2>هل ابنك مؤهل للتسجيل في موهبة؟</h2><p>اعرف الصفوف المستهدفة، وخطوات التسجيل خطوة بخطوة، وموعد فتح التسجيل.</p></div>
+    <button class="lx-btn dark" data-act="publicGuide"><span>افتح دليل موهبة</span><b>←</b></button>
+  </section>
+  </div>
+
+  <footer class="lx-foot">
+    <div class="lx-brand"><span class="lx-logo"><img src="assets/logo.png" alt=""></span><span class="lx-logo"><img src="assets/gifted.png" alt=""></span></div>
     <b>${SITE.schoolName}</b><span>وحدة رعاية الموهوبين — ${SITE.platformName} — الإصدار ${APP_VERSION}</span>
   </footer>`;
 }
