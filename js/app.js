@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=34';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=34';
-import { createMock, mockTotal } from './mock.js?v=34';
-import { createCompetitions } from './competitions.js?v=34';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=34';
-import { db, initDB, uid } from './db.js?v=34';
-import { createAssistant } from './assistant.js?v=34';
-import { createQBank } from './qbank.js?v=34';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=34';
-import { createWhatsApp } from './whatsapp.js?v=34';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=34';
-import { buildReport } from './report.js?v=34';
-import { createAchievements } from './achievements.js?v=34';
-import { createChallenges } from './challenges.js?v=34';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=34';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=35';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=35';
+import { createMock, mockTotal } from './mock.js?v=35';
+import { createCompetitions } from './competitions.js?v=35';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=35';
+import { db, initDB, uid } from './db.js?v=35';
+import { createAssistant } from './assistant.js?v=35';
+import { createQBank } from './qbank.js?v=35';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=35';
+import { createWhatsApp } from './whatsapp.js?v=35';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=35';
+import { buildReport } from './report.js?v=35';
+import { createAchievements } from './achievements.js?v=35';
+import { createChallenges } from './challenges.js?v=35';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=35';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -1176,6 +1176,22 @@ const screenName = () => S.form.publicComps && !S.role ? 'دليل المساب�
 let installEvt = null;
 const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
 const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent);
+// فحص دوري للإصدار: إن نُشر إصدار أحدث والصفحة مفتوحة، يظهر شريط «تحديث جديد» (أو تُحدَّث تلقائيًا عند العودة للصفحة)
+async function checkVersion(auto) {
+  try {
+    const t = await fetch('js/config.js?x=' + Date.now(), { cache: 'no-store' }).then(r => r.text());
+    const v = (t.match(/APP_VERSION = '(\d+)'/) || [])[1];
+    if (!v || Number(v) <= Number(APP_VERSION)) return;
+    if (auto && !S.quiz && !document.querySelector('.modal')) { location.reload(); return; }
+    if (document.getElementById('updBar')) return;
+    const b = document.createElement('div'); b.id = 'updBar'; b.className = 'upd-bar no-print';
+    b.innerHTML = `<span>✨ نُشر تحديث جديد للمنصة (إصدار ${v})</span><button>تحديث الآن</button>`;
+    b.querySelector('button').onclick = () => location.reload(); document.body.appendChild(b);
+  } catch (e) { /* بدون اتصال */ }
+}
+setInterval(() => checkVersion(false), 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(true); });
+setTimeout(() => checkVersion(true), 4000);
 // يتحقق المتصفح من نسخة جديدة في كل فتح (دون الاعتماد على ذاكرة المتصفح)، وتُحدَّث الصفحة مرة واحدة عند وصول نسخة جديدة
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;

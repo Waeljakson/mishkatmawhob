@@ -1,9 +1,9 @@
 // ===================== دليل المسابقات =====================
 // المحتوى من ملف «المسابقات» الذي أعدّته وحدة رعاية الموهوبين.
 // الصف يُحوَّل إلى رقم من 1 إلى 12 (الأول الابتدائي = 1 … الثالث الثانوي = 12) لمعرفة المسابقات المناسبة لكل طالب.
-import { STAGES, ABILITIES, isEligible } from './data.js?v=34';
-import { SITE } from './config.js?v=34';
-import { normPhone } from './whatsapp.js?v=34';
+import { STAGES, ABILITIES, isEligible } from './data.js?v=35';
+import { SITE } from './config.js?v=35';
+import { normPhone } from './whatsapp.js?v=35';
 
 export const gradeNo = (stage, grade) => {
   const i = (STAGES[stage]?.grades || []).indexOf(grade);
