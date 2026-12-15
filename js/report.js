@@ -1,6 +1,6 @@
 // ===================== تقرير الإدارة (A4 قابل للطباعة وحفظه PDF) =====================
-import { SITE } from './config.js?v=41';
-import { STAGES, ABILITIES, LEVELS, MAWHIBA } from './data.js?v=41';
+import { SITE } from './config.js?v=42';
+import { STAGES, ABILITIES, LEVELS, MAWHIBA } from './data.js?v=42';
 
 const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const avg = arr => arr.length ? Math.round(arr.reduce((x, y) => x + y, 0) / arr.length) : null;

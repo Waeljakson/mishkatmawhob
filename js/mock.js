@@ -2,9 +2,9 @@
 // المنسق ينشئ جلسات (تاريخ ووقت وعدد قاعات)، والطالب أو ولي أمره يحجز مقعدًا.
 // كل قاعة 20 مقعدًا: يأخذ كل حاجز المقعد التالي، فإذا امتلأت القاعة انتقل الحاجز التالي إلى قاعة جديدة تلقائيًا.
 // لا يبدأ الاختبار المحاكي إلا عندما «يتيح» المنسق الجلسة، ولمن حجز فيها فقط، ومرة واحدة.
-import { SITE } from './config.js?v=41';
-import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=41';
-import { SEATS } from './db.js?v=41';
+import { SITE } from './config.js?v=42';
+import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=42';
+import { SEATS } from './db.js?v=42';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const fmtDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };
@@ -209,7 +209,18 @@ export function createMock(h) {
       if (S.form.mkUn !== key) { S.form.mkUn = key; return h.toast('اضغط «إلغاء» مرة أخرى لتأكيد إلغاء حجز الطالب'); }
       await h.db.deleteBooking(S.mkBookings.sid, key); S.form.mkUn = null; await hallsModal(S.mkBookings.sid); h.toast('أُلغي الحجز');
     },
-    mkBook: el => book(el.dataset.id, h.prof(S.user.id)),
+    mkBook: el => {
+      if (Object.keys(S.myBookings || {}).length) return h.toast('لديك حجز بالفعل. لتغييره تواصل مع منسق الموهوبين.');
+      h.modal(`<div class="center"><div style="font-size:46px">🎟️</div><h2 style="margin:6px 0">تنويه قبل الحجز</h2></div>
+        <div class="mk-trial" style="font-size:15px">هذا <b>حجز تجريبي</b> لـ<b>اختبار محاكٍ</b> يؤديه الطالب <b>داخل المدرسة</b> للتدريب على مقياس موهبة.<br>
+        ⚠️ <b>ليس حجزًا لاختبار مقياس موهبة الرسمي</b>، ولا يُغني عن التسجيل في البرنامج الوطني للكشف عن الموهوبين على موقع موهبة.</div>
+        <ul style="line-height:2;margin:10px 0 14px;padding-inline-start:20px;font-size:14px">
+          <li>يُخصَّص لك رقم قاعة ومقعد تلقائيًا (${SEATS} طالبًا في كل قاعة).</li>
+          <li>يُحدَّد موعد الاختبار عند اكتمال قاعتك، ويظهر في تذكرتك هنا.</li>
+          <li>الاختبار ${mockTotal()} سؤالًا في 4 أقسام، لكل قسم ${MOCK.sectionMinutes} دقائق، ويُؤدَّى مرة واحدة.</li></ul>
+        <div class="row"><button class="btn gold" data-act="mkBookGo" data-id="${el.dataset.id}">✅ فهمت، أكّد الحجز</button><button class="btn ghost" data-act="closeModal">إلغاء</button></div>`);
+    },
+    mkBookGo: el => { h.closeModal(); book(el.dataset.id, h.prof(S.user.id)); },
     mkStart: el => h.startMock(el.dataset.id),
     mkPrintTicket: () => window.print(),
   };
