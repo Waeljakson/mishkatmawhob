@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=42';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=42';
-import { createMock, mockTotal } from './mock.js?v=42';
-import { createCompetitions } from './competitions.js?v=42';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=42';
-import { db, initDB, uid } from './db.js?v=42';
-import { createAssistant } from './assistant.js?v=42';
-import { createQBank } from './qbank.js?v=42';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=42';
-import { createWhatsApp } from './whatsapp.js?v=42';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=42';
-import { buildReport } from './report.js?v=42';
-import { createAchievements } from './achievements.js?v=42';
-import { createChallenges } from './challenges.js?v=42';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=42';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=43';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=43';
+import { createMock, mockTotal } from './mock.js?v=43';
+import { createCompetitions } from './competitions.js?v=43';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=43';
+import { db, initDB, uid } from './db.js?v=43';
+import { createAssistant } from './assistant.js?v=43';
+import { createQBank } from './qbank.js?v=43';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=43';
+import { createWhatsApp } from './whatsapp.js?v=43';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=43';
+import { buildReport } from './report.js?v=43';
+import { createAchievements } from './achievements.js?v=43';
+import { createChallenges } from './challenges.js?v=43';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=43';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
