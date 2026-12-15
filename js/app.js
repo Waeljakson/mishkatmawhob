@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=35';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=35';
-import { createMock, mockTotal } from './mock.js?v=35';
-import { createCompetitions } from './competitions.js?v=35';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=35';
-import { db, initDB, uid } from './db.js?v=35';
-import { createAssistant } from './assistant.js?v=35';
-import { createQBank } from './qbank.js?v=35';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=35';
-import { createWhatsApp } from './whatsapp.js?v=35';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=35';
-import { buildReport } from './report.js?v=35';
-import { createAchievements } from './achievements.js?v=35';
-import { createChallenges } from './challenges.js?v=35';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=35';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=36';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=36';
+import { createMock, mockTotal } from './mock.js?v=36';
+import { createCompetitions } from './competitions.js?v=36';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=36';
+import { db, initDB, uid } from './db.js?v=36';
+import { createAssistant } from './assistant.js?v=36';
+import { createQBank } from './qbank.js?v=36';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=36';
+import { createWhatsApp } from './whatsapp.js?v=36';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=36';
+import { buildReport } from './report.js?v=36';
+import { createAchievements } from './achievements.js?v=36';
+import { createChallenges } from './challenges.js?v=36';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=36';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -292,7 +292,7 @@ function viewLogin() {
         <div class="lx-orbit">${AB.map((a, i) => `<div class="lx-planet p${i}" style="--c:${a.color}"><span>${ABIC[i]}</span><b>${a.short}</b></div>`).join('')}</div>
       </div>
     </div>
-    <div class="lx-stats">${[['7', 'صفوف دراسية', 'من الرابع الابتدائي حتى الأول الثانوي'], ['4', 'قدرات عقلية', 'محاور مقياس موهبة'], ['3', 'مصادر للكشف', 'اختبار، معلم، ولي أمر'], ['13', 'مسابقة', 'في دليل المسابقات']].map(([n, t, d]) => `<div><b>${n}</b><span>${t}</span><small>${d}</small></div>`).join('')}</div>
+    <div class="lx-stats">${[['8', 'صفوف دراسية', 'من الثالث الابتدائي حتى الأول الثانوي'], ['4', 'قدرات عقلية', 'محاور مقياس موهبة'], ['3', 'مصادر للكشف', 'اختبار، معلم، ولي أمر'], ['13', 'مسابقة', 'في دليل المسابقات']].map(([n, t, d]) => `<div><b>${n}</b><span>${t}</span><small>${d}</small></div>`).join('')}</div>
   </section>
 
   <div class="lx-page">
