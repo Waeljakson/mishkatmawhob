@@ -1,9 +1,21 @@
 // ===================== متابعة مقياس موهبة (البرنامج الوطني للكشف عن الموهوبين) =====================
 // الطالب أو ولي أمره يسجّل: هل سجّل، وموعد اختباره ومقره، ثم درجته ونتيجته.
 // المنسق يرى الجميع في جدول واحد مع رحلة الطالب: الاختبار التجريبي ← المحاكي المدرسي ← مقياس موهبة.
-import { STAGES, isInternalOnly } from './data.js?v=37';
-import { normPhone } from './whatsapp.js?v=37';
+import { STAGES, isInternalOnly } from './data.js?v=38';
+import { normPhone } from './whatsapp.js?v=38';
 
+// تصنيف الطالب حسب درجته في مقياس موهبة (يعدّله المنسق من «فصول موهبة» ← «تعديل التصنيف»)
+export const DEFAULT_BANDS = [
+  { min: 1700, t: 'موهوب متميز', d: 'درجة عالية جدًا: يُرشَّح لأعلى البرامج وفصول موهبة', c: '#b88a32' },
+  { min: 1500, t: 'موهوب', d: 'ضمن نطاق التأهيل لفصول موهبة والبرامج المتقدمة غالبًا', c: '#1f7a4d' },
+  { min: 1300, t: 'موهوب واعد', d: 'ضمن نطاق البرامج الإثرائية غالبًا، ويحتاج رعاية لرفع درجته', c: '#2b6cb0' },
+  { min: 1000, t: 'يحتاج إلى تنمية', d: 'دون نطاق برامج موهبة: تنمية القدرات والاستعداد للمحاولة في المستوى التالي', c: '#7a8a83' },
+];
+// فصول موهبة: فصل لكل صف من الثالث الابتدائي حتى الأول الثانوي
+export const MW_CLASSES = [
+  ['primary', 'الثالث', 'فصل ثالث موهبة'], ['primary', 'الرابع', 'فصل رابع موهبة'], ['primary', 'الخامس', 'فصل خامس موهبة'], ['primary', 'السادس', 'فصل سادس موهبة'],
+  ['middle', 'الأول', 'فصل أول متوسط موهبة'], ['middle', 'الثاني', 'فصل ثاني متوسط موهبة'], ['middle', 'الثالث', 'فصل ثالث متوسط موهبة'], ['secondary', 'الأول', 'فصل أول ثانوي موهبة'],
+];
 export const OUTCOMES = {
   '': { t: '— لم تظهر بعد —', cls: 'b-none' },
   enrichment: { t: 'رُشّح لبرامج موهبة الإثرائية', cls: 'b-strong' },
@@ -19,6 +31,9 @@ const fmtT = t => { if (!t) return ''; const [h, m] = t.split(':').map(Number); 
 export function createMawhibaTrack(h) {
   // h: { S, esc, db, modal, closeModal, toast, reload }
   const { S, esc } = h;
+  const bands = () => (S.settings?.mwBands?.length ? S.settings.mwBands : DEFAULT_BANDS).slice().sort((a, b) => b.min - a.min);
+  const bandOf = score => { const n = Number(score); if (!(n >= 1000)) return null; return bands().find(b => n >= b.min) || bands()[bands().length - 1]; };
+  const bandTag = score => { const b = bandOf(score); return b ? `<span class="mw-band" style="--bc:${b.c}">${esc(b.t)}</span>` : ''; };
 
   function countdown(m) {
     if (!m?.testDate) return '';
@@ -47,6 +62,7 @@ export function createMawhibaTrack(h) {
             <div class="field"><label>الدرجة في المقياس</label><input type="number" name="score" min="1000" max="2000" value="${esc(m.score ?? '')}" placeholder="مثال: 1650"></div>
             <div class="field"><label>النتيجة</label><select name="outcome">${Object.entries(OUTCOMES).map(([k, x]) => `<option value="${k}" ${(m.outcome || '') === k ? 'selected' : ''}>${x.t}</option>`).join('')}</select></div>
           </div></details>
+        ${m.score ? `<div class="mw-mine" style="--bc:${bandOf(m.score)?.c || '#1f7a4d'}"><b>${m.score}</b><div>${bandTag(m.score)}<small>${esc(bandOf(m.score)?.d || '')}</small></div></div>` : ''}
         <div class="row"><button class="btn">حفظ</button>${m.updatedAt ? `<span class="muted" style="font-size:12px">آخر تحديث: ${esc(m.updatedAt)}</span>` : ''}</div>
       </form>
       ${soon ? `<div class="hint" style="margin-top:12px">💡 قبل الاختبار: نم مبكرًا، واحضر قبل الموعد بنصف ساعة ومعك الهوية، وراجع التدريب الحر في المنصة على القدرات الأربع.</div>` : ''}
@@ -91,10 +107,55 @@ export function createMawhibaTrack(h) {
       return `<tr><td><b>${esc(p.name)}</b>${isInternalOnly(p) ? '<br><span class="badge b-internal">ترشيح داخلي فقط</span>' : ''}</td><td>${esc((STAGES[p.stage]?.name || '') + ' — ' + p.grade)}</td>
       <td>${m.registered ? '✅' : '—'}</td>
       <td>${m.testDate ? `${esc(fmt(m.testDate))}${m.testTime ? '<br><small>' + esc(fmtT(m.testTime)) + '</small>' : ''}${m.center ? '<br><small class="muted">📍 ' + esc(m.center) + '</small>' : ''}${d !== null && d >= 0 && d <= 7 ? `<br><span class="badge b-review">${d === 0 ? 'اليوم' : d === 1 ? 'غدًا' : 'بعد ' + d + ' أيام'}</span>` : ''}` : '<span class="muted">—</span>'}</td>
-      <td class="mt-journey"><span title="الاختبار التجريبي">${t ? t.total + '٪' : '—'}</span><i>←</i><span title="الاختبار المحاكي المدرسي">${k ? k.total + '٪' : '—'}</span><i>←</i><span title="درجة مقياس موهبة" class="${m.score ? 'mw' : ''}">${m.score || '—'}</span></td>
+      <td class="mt-journey"><span title="الاختبار التجريبي">${t ? t.total + '٪' : '—'}</span><i>←</i><span title="الاختبار المحاكي المدرسي">${k ? k.total + '٪' : '—'}</span><i>←</i><span title="درجة مقياس موهبة" class="${m.score ? 'mw' : ''}">${m.score || '—'}</span>${m.score ? '<br>' + bandTag(m.score) : ''}</td>
       <td>${m.outcome ? `<span class="badge ${OUTCOMES[m.outcome].cls}">${OUTCOMES[m.outcome].t}</span>` : '<span class="muted">—</span>'}</td>
       <td class="no-print" style="white-space:nowrap">${ph && m.testDate && d >= 0 ? `<a class="btn ghost sm" target="_blank" rel="noopener" title="تذكير ولي الأمر بالموعد" href="https://wa.me/${ph}?text=${encodeURIComponent(remind(p, m))}">💬</a>` : ''}<button class="btn ghost sm" data-act="mtEdit" data-id="${p.id}">✏️</button></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">لا يوجد طلاب في هذا التصنيف.</td></tr>'}</table></div>
     <p class="muted" style="font-size:12.5px">رحلة الطالب: درجته في الاختبار التجريبي ← في الاختبار المحاكي المدرسي ← درجته في مقياس موهبة. تحليل دقة المنصة في التنبؤ موجود في «تحليل الاختبارات».</p>`;
+  }
+
+  // ---------- فصول موهبة وقائمة الدرجات ----------
+  function classesView() {
+    const P = (S.profiles || []).filter(p => Number(p.mawhiba?.score) >= 1000);
+    const B = bands(), mode = S.form.mwcMode || 'classes';
+    const dist = list => B.map(b => ({ b, n: list.filter(p => bandOf(p.mawhiba.score) === b).length }));
+    const avg = list => list.length ? Math.round(list.reduce((s, p) => s + Number(p.mawhiba.score), 0) / list.length) : '—';
+    const top = P.slice().sort((a, b) => b.mawhiba.score - a.mawhiba.score);
+    const roster = (list, withClass) => `<table class="mw-roster"><tr><th>#</th><th>الطالب</th>${withClass ? '<th>الفصل</th>' : ''}<th>الدرجة</th><th>التصنيف</th><th>نتيجة موهبة</th></tr>
+      ${list.map((p, i) => `<tr><td>${i + 1}</td><td><a href="#" data-act="openStudent" data-id="${p.id}">${esc(p.name)}</a>${p.section ? ` <small class="muted">${esc(p.section)}</small>` : ''}</td>${withClass ? `<td>${esc((MW_CLASSES.find(c => c[0] === p.stage && c[1] === p.grade) || [, , '—'])[2])}</td>` : ''}
+        <td><b class="mw-score">${p.mawhiba.score}</b></td><td>${bandTag(p.mawhiba.score)}</td><td>${p.mawhiba.outcome ? `<span class="badge ${OUTCOMES[p.mawhiba.outcome].cls}">${OUTCOMES[p.mawhiba.outcome].t}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</table>`;
+    const legend = `<div class="mw-legend">${B.map(b => `<div style="--bc:${b.c}"><b>${b.min}${b === B[0] ? ' فأكثر' : ' – ' + (B[B.indexOf(b) - 1].min - 1)}</b><span>${esc(b.t)}</span><small>${esc(b.d || '')}</small></div>`).join('')}</div>`;
+    return `<div class="row"><div><h1>فصول موهبة</h1><p class="sub">كل طالب أُدخلت درجته في مقياس موهبة يُضاف تلقائيًا إلى فصل صفّه، مع تصنيفه حسب درجته.</p></div><span class="sp"></span>
+      <button class="btn ghost sm no-print" data-act="mwBands">⚙️ تعديل التصنيف</button><button class="btn ghost sm no-print" data-act="print">🖨️ طباعة</button></div>
+    <div class="grid g4" style="margin-bottom:12px">
+      <div class="kpi"><div class="v">${P.length}</div><div class="l">طالب لديه درجة في المقياس</div></div>
+      <div class="kpi y"><div class="v">${avg(P)}</div><div class="l">متوسط الدرجات</div></div>
+      <div class="kpi g"><div class="v">${top[0]?.mawhiba.score || '—'}</div><div class="l">أعلى درجة${top[0] ? ' — ' + esc(top[0].name.split(' ')[0]) : ''}</div></div>
+      <div class="kpi b"><div class="v">${MW_CLASSES.filter(c => P.some(p => p.stage === c[0] && p.grade === c[1])).length}</div><div class="l">فصل فيه طلاب</div></div>
+    </div>
+    ${legend}
+    <div class="row no-print" style="gap:6px;margin:14px 0"><button class="chip ${mode === 'classes' ? 'on' : ''}" data-act="mwcMode" data-v="classes">🏫 الفصول</button><button class="chip ${mode === 'list' ? 'on' : ''}" data-act="mwcMode" data-v="list">📋 قائمة كل الدرجات</button></div>
+    ${!P.length ? '<div class="card empty">لا توجد درجات بعد. تُضاف الدرجة من «متابعة موهبة» أو يدخلها الطالب وولي الأمر بعد ظهور النتيجة، فيظهر الطالب هنا تلقائيًا.</div>'
+      : mode === 'list' ? `<div class="card">${roster(top, true)}</div>`
+      : `<div class="mw-classes">${MW_CLASSES.map(([st, gr, name]) => {
+        const L = P.filter(p => p.stage === st && p.grade === gr).sort((a, b) => b.mawhiba.score - a.mawhiba.score);
+        return `<div class="mw-class ${L.length ? '' : 'empty'}">
+          <div class="mw-chead"><div class="mw-door">🏫</div><div><h3>${name}</h3><small>${STAGES[st].name} — الصف ${gr}${st === 'primary' && gr === 'الثالث' ? ' · ترشيح داخلي' : ''}</small></div><span class="sp"></span><div class="mw-count"><b>${L.length}</b><small>طالب</small></div></div>
+          ${L.length ? `<div class="mw-dist">${dist(L).filter(x => x.n).map(x => `<span style="--bc:${x.b.c};flex:${x.n}" title="${esc(x.b.t)}: ${x.n}">${x.n}</span>`).join('')}</div>
+            <p class="muted" style="font-size:12.5px;margin:6px 0">المتوسط <b>${avg(L)}</b> · ${dist(L).filter(x => x.n).map(x => `${esc(x.b.t)} ${x.n}`).join(' · ')}</p>${roster(L)}` : '<p class="muted" style="margin:10px 0 0">لا يوجد طلاب بدرجات في هذا الصف بعد.</p>'}
+        </div>`; }).join('')}</div>`}`;
+  }
+
+  function bandsModal() {
+    const B = bands();
+    h.modal(`<h2>⚙️ تصنيف الدرجات</h2><p class="muted" style="margin-top:0;font-size:13px">حدّد بداية كل فئة واسمها. الطالب يأخذ أعلى فئة بلغت درجته بدايتها. (درجات المقياس من 1000 إلى 2000، ودرجات التأهيل الرسمية تختلف حسب البرنامج والمستوى وتتغير كل عام.)</p>
+      <form id="mwBandsForm">${B.map((b, i) => `<div class="grid g3" style="align-items:end"><div class="field"><label>من درجة</label><input type="number" name="min${i}" min="1000" max="2000" value="${b.min}" required></div>
+        <div class="field"><label>اسم الفئة</label><input name="t${i}" value="${esc(b.t)}" required></div><div class="field"><label>الوصف</label><input name="d${i}" value="${esc(b.d || '')}"></div><input type="hidden" name="c${i}" value="${b.c}"></div>`).join('')}
+      <div class="row"><button class="btn">حفظ</button><button type="button" class="btn ghost" data-act="mwBandsReset">استعادة الافتراضي</button><button type="button" class="btn ghost" data-act="closeModal">إلغاء</button></div></form>`);
+  }
+  async function saveBands(fd) {
+    const B = bands().map((b, i) => ({ min: Number(fd.get('min' + i)), t: fd.get('t' + i).trim(), d: fd.get('d' + i).trim(), c: fd.get('c' + i) }));
+    if (new Set(B.map(b => b.min)).size !== B.length) return h.toast('لا تكرّر بداية الفئة');
+    S.settings = { ...S.settings, mwBands: B.sort((a, b) => b.min - a.min) }; await h.db.saveSettings(S.settings); h.closeModal(); h.render(); h.toast('تم حفظ التصنيف');
   }
 
   function editModal(id) {
@@ -105,6 +166,9 @@ export function createMawhibaTrack(h) {
   const actions = {
     mtFilter: el => { S.form.mtFilter = el.dataset.v; h.render(); },
     mtEdit: el => editModal(el.dataset.id),
+    mwcMode: el => { S.form.mwcMode = el.dataset.v; h.render(); },
+    mwBands: () => bandsModal(),
+    mwBandsReset: async () => { S.settings = { ...S.settings, mwBands: null }; await h.db.saveSettings(S.settings); h.closeModal(); h.render(); h.toast('عاد التصنيف الافتراضي'); },
   };
-  return { card, save, coordView, actions };
+  return { card, save, coordView, classesView, saveBands, bandOf, actions };
 }
