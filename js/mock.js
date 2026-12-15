@@ -2,9 +2,10 @@
 // المنسق ينشئ جلسات (تاريخ ووقت وعدد قاعات)، والطالب أو ولي أمره يحجز مقعدًا.
 // كل قاعة 20 مقعدًا: يأخذ كل حاجز المقعد التالي، فإذا امتلأت القاعة انتقل الحاجز التالي إلى قاعة جديدة تلقائيًا.
 // لا يبدأ الاختبار المحاكي إلا عندما «يتيح» المنسق الجلسة، ولمن حجز فيها فقط، ومرة واحدة.
-import { SITE } from './config.js?v=45';
-import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=45';
-import { SEATS } from './db.js?v=45';
+import { SITE } from './config.js?v=46';
+import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=46';
+import { SEATS } from './db.js?v=46';
+import { isQuota, quotaWhen } from './quota.js?v=46';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const fmtDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };
@@ -209,6 +210,11 @@ export function createMock(h) {
     return html;
   }
 
+  function seatsOver() {
+    h.modal(`<div class="center"><div style="font-size:52px">🎟️</div><h2 style="margin:6px 0 10px">انتهت المقاعد المتاحة اليوم</h2>
+      <p style="font-size:16px;line-height:2">ستُتاح المقاعد مرة أخرى<br><b class="mk-reopen">${quotaWhen()}</b><br><small class="muted">بتوقيت السعودية</small></p>
+      <button class="btn" data-act="closeModal">حسنًا</button></div>`);
+  }
   async function book(sid, p) {
     if (Object.keys(S.myBookings || {}).length) return h.toast('لديك حجز بالفعل. لتغييره تواصل مع منسق الموهوبين.');
     try {
@@ -218,6 +224,7 @@ export function createMock(h) {
       h.toast(`تم الحجز ✓ قاعة ${b.hall} — مقعد ${b.seatNo}. يُحدَّد الموعد عند اكتمال القاعة`);
     } catch (e) {
       console.error(e);
+      if (isQuota(e) || S.quota) return seatsOver();
       h.toast(e.message === 'full' ? 'اكتمل هذا الموعد. اختر موعدًا آخر.' : e.message === 'closed' ? 'أُغلق الحجز في هذا الموعد.' : 'تعذر الحجز، حاول مرة أخرى.');
       await h.reload();
     }
@@ -243,6 +250,7 @@ export function createMock(h) {
       await h.db.deleteBooking(S.mkBookings.sid, key); S.form.mkUn = null; await hallsModal(S.mkBookings.sid); h.toast('أُلغي الحجز');
     },
     mkBook: el => {
+      if (S.quota) return seatsOver();
       if (Object.keys(S.myBookings || {}).length) return h.toast('لديك حجز بالفعل. لتغييره تواصل مع منسق الموهوبين.');
       h.modal(`<div class="center"><div style="font-size:46px">🎟️</div><h2 style="margin:6px 0">تنويه قبل الحجز</h2></div>
         <div class="mk-trial" style="font-size:15px">هذا <b>حجز تجريبي</b> لـ<b>اختبار محاكٍ</b> يؤديه الطالب <b>داخل المدرسة</b> للتدريب على مقياس موهبة.<br>

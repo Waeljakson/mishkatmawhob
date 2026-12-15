@@ -1,19 +1,20 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=45';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=45';
-import { createMock, mockTotal } from './mock.js?v=45';
-import { createCompetitions } from './competitions.js?v=45';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=45';
-import { db, initDB, uid } from './db.js?v=45';
-import { createAssistant } from './assistant.js?v=45';
-import { createQBank } from './qbank.js?v=45';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=45';
-import { createWhatsApp } from './whatsapp.js?v=45';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=45';
-import { buildReport } from './report.js?v=45';
-import { createAchievements } from './achievements.js?v=45';
-import { createChallenges } from './challenges.js?v=45';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=45';
+import { isQuota, quotaWhen } from './quota.js?v=46';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=46';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=46';
+import { createMock, mockTotal } from './mock.js?v=46';
+import { createCompetitions } from './competitions.js?v=46';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=46';
+import { db, initDB, uid } from './db.js?v=46';
+import { createAssistant } from './assistant.js?v=46';
+import { createQBank } from './qbank.js?v=46';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=46';
+import { createWhatsApp } from './whatsapp.js?v=46';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=46';
+import { buildReport } from './report.js?v=46';
+import { createAchievements } from './achievements.js?v=46';
+import { createChallenges } from './challenges.js?v=46';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=46';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -380,7 +381,7 @@ async function doLogin(e) {
     S.role = r; S.tab = null; session({ role: S.role, user: S.user }); closeModal(); window.scrollTo(0, 0);
     app.innerHTML = '<div class="empty">جارٍ تحميل البيانات…</div>';
     await loadAll(); render();
-  } catch (x) { err.textContent = x.code === 'auth/popup-closed-by-user' ? 'أُغلقت نافذة الدخول.' : (x.message || 'تعذر الدخول'); btn.disabled = false; }
+  } catch (x) { err.innerHTML = isQuota(x) ? `🎟️ انتهت المقاعد المتاحة اليوم، وستُتاح مرة أخرى <b>${quotaWhen()}</b> بتوقيت السعودية.` : esc(x.code === 'auth/popup-closed-by-user' ? 'أُغلقت نافذة الدخول.' : (x.message || 'تعذر الدخول')); btn.disabled = false; }
 }
 
 // ---------------- دليل موهبة ----------------
@@ -1304,11 +1305,12 @@ async function checkVersion(auto) {
 setInterval(() => checkVersion(false), 5 * 60000);
 // تنبيه تجاوز حد الاستخدام اليومي المجاني في قاعدة البيانات
 window.addEventListener('kashaf-quota', () => {
+  S.quota = true;
   if (document.getElementById('quotaBar')) return;
   const b = document.createElement('div'); b.id = 'quotaBar'; b.className = 'quota-bar no-print';
   b.innerHTML = S.role === 'coordinator' || S.role === 'teacher'
-    ? '⚠️ تجاوزت المنصة حدّ القراءة اليومي في خطة Firebase المجانية، فلا تصل البيانات الآن. يتجدد الحد يوميًا الساعة 11 صباحًا تقريبًا بتوقيت السعودية. <b>لا تنقل البنك ولا تستورد شيئًا الآن.</b>'
-    : '⚠️ المنصة تحت ضغط كبير الآن، وبعض البيانات لا تظهر. حاول مرة أخرى غدًا بعد الساعة 11 صباحًا.';
+    ? `⚠️ تجاوزت المنصة حدّ القراءة اليومي في خطة Firebase المجانية، فلا تصل البيانات الآن. يتجدد الحد ${quotaWhen()} بتوقيت السعودية. <b>لا تنقل البنك ولا تستورد شيئًا الآن.</b>`
+    : `🎟️ انتهت المقاعد المتاحة اليوم، وستُتاح المقاعد مرة أخرى <b>${quotaWhen()}</b> بتوقيت السعودية.`;
   document.body.appendChild(b);
 });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(true); });
