@@ -2,9 +2,9 @@
 // المنسق ينشئ جلسات (تاريخ ووقت وعدد قاعات)، والطالب أو ولي أمره يحجز مقعدًا.
 // كل قاعة 20 مقعدًا: يأخذ كل حاجز المقعد التالي، فإذا امتلأت القاعة انتقل الحاجز التالي إلى قاعة جديدة تلقائيًا.
 // لا يبدأ الاختبار المحاكي إلا عندما «يتيح» المنسق الجلسة، ولمن حجز فيها فقط، ومرة واحدة.
-import { SITE } from './config.js?v=39';
-import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=39';
-import { SEATS } from './db.js?v=39';
+import { SITE } from './config.js?v=40';
+import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=40';
+import { SEATS } from './db.js?v=40';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const fmtDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };
@@ -18,7 +18,11 @@ export function createMock(h) {
   const cap = s => (s.maxHalls || 1) * SEATS;
   const hallsUsed = s => Math.ceil((s.booked || 0) / SEATS);
   const levelsOf = s => (s.levels && s.levels.length ? s.levels : Object.keys(LEVELS));
-  const sorted = () => (S.sessions || []).slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const sorted = () => (S.sessions || []).slice().sort((a, b) => ((a.date || '9999') + (a.time || '') + (a.created || '')).localeCompare((b.date || '9999') + (b.time || '') + (b.created || '')));
+  // موعد كل قاعة يحدده المنسق بعد اكتمالها (hallDates)، وإن حدّد موعدًا عامًا للجلسة يُستعمل لكل القاعات
+  const hallWhen = (s, n) => { const x = (s.hallDates || {})[n]; return x?.date ? x : s.date ? { date: s.date, time: s.time, place: s.place } : null; };
+  const hallCount = (s, n) => Math.max(0, Math.min(SEATS, (s.booked || 0) - (n - 1) * SEATS));
+  const whenTxt = w => w ? `📅 ${esc(fmtDate(w.date))}${w.time ? ' · ⏰ ' + esc(fmtTime(w.time)) : ''}${w.place ? ' · 📍 ' + esc(w.place) : ''}` : '📅 يُحدَّد الموعد بعد اكتمال القاعة';
   const mockDone = (p, sid) => (S.allResults || []).some(r => r.studentId === p.id && r.id === 'mock_' + sid);
 
   // ---------- المنسق ----------
@@ -27,8 +31,8 @@ export function createMock(h) {
     const totalBooked = L.reduce((n, s) => n + (s.booked || 0), 0);
     const done = (S.allResults || []).filter(r => r.kind === 'mock').length;
     return `
-    <div class="row"><div><h1>الاختبار المحاكي المدرسي</h1><p class="sub">أنشئ مواعيد الاختبار، ويحجز الطالب أو ولي أمره مقعدًا فيُوزَّع تلقائيًا على القاعات (${SEATS} مقعدًا لكل قاعة). عند حضور الطلاب اضغط «إتاحة الاختبار» فيبدأ المحجوزون فقط.</p></div><span class="sp"></span>
-      <button class="btn" data-act="mkNew">+ موعد جديد</button></div>
+    <div class="row"><div><h1>الاختبار المحاكي المدرسي</h1><p class="sub">افتح الحجز، فيحجز الطالب أو ولي أمره مقعدًا ويُوزَّع تلقائيًا على القاعات (${SEATS} مقعدًا لكل قاعة). عندما تكتمل القاعة حدّد موعدها، فيظهر في تذكرة كل طالب فيها. وعند حضور الطلاب اضغط «إتاحة الاختبار» فيبدأ المحجوزون فقط.</p></div><span class="sp"></span>
+      <button class="btn" data-act="mkNew">+ حجز جديد</button></div>
     <div class="grid g4" style="margin-bottom:16px">
       <div class="kpi"><div class="v">${L.length}</div><div class="l">موعد</div></div>
       <div class="kpi b"><div class="v">${totalBooked}</div><div class="l">مقعد محجوز</div></div>
@@ -43,10 +47,12 @@ export function createMock(h) {
           <span class="badge ${s.bookingOpen && !full ? 'b-prom' : 'b-review'}">${full ? 'مكتمل' : s.bookingOpen ? 'الحجز مفتوح' : 'الحجز مغلق'}</span><span class="sp"></span>
           <span class="muted" style="font-size:12px">${levelsOf(s).map(l => LEVELS[l].name).join('، ')}</span></div>
         <h3 style="margin:10px 0 2px">${esc(s.title || 'الاختبار المحاكي')}</h3>
-        <p class="muted" style="margin:0 0 10px">📅 ${esc(fmtDate(s.date))} · ⏰ ${esc(fmtTime(s.time))}${s.place ? ' · 📍 ' + esc(s.place) : ''}</p>
+        <p class="muted" style="margin:0 0 10px">${s.date ? whenTxt({ date: s.date, time: s.time, place: s.place }) : '📅 موعد كل قاعة يُحدَّد بعد اكتمالها' + (s.place ? ' · 📍 ' + esc(s.place) : '')}</p>
         ${bar((s.booked || 0) / cap(s) * 100)}
         <p style="margin:6px 0 10px;font-size:14px"><b>${s.booked || 0}</b> من ${cap(s)} مقعدًا · ${used || 0} من ${s.maxHalls} قاعات مستخدمة</p>
-        <div class="halls">${Array.from({ length: s.maxHalls }, (_, i) => { const n = Math.max(0, Math.min(SEATS, (s.booked || 0) - i * SEATS)); return `<span class="hall ${n >= SEATS ? 'full' : n ? 'part' : ''}" title="قاعة ${i + 1}">قاعة ${i + 1}<b>${n}/${SEATS}</b></span>`; }).join('')}</div>
+        <div class="halls">${Array.from({ length: s.maxHalls }, (_, i) => { const k = i + 1, n = hallCount(s, k), w = (s.hallDates || {})[k];
+          return `<span class="hall ${n >= SEATS ? 'full' : n ? 'part' : ''}" title="قاعة ${k}">قاعة ${k}<b>${n}/${SEATS}</b>${n ? `<a href="#" class="hall-date ${w?.date ? 'set' : n >= SEATS ? 'need' : ''}" data-act="mkHallDate" data-id="${s.id}" data-h="${k}">${w?.date ? '📅 ' + esc(w.date.slice(5).split('-').reverse().join('/')) : n >= SEATS ? '⚠️ حدّد الموعد' : '📅 موعد'}</a>` : ''}</span>`; }).join('')}</div>
+        ${Array.from({ length: s.maxHalls }, (_, i) => i + 1).some(k => hallCount(s, k) >= SEATS && !(s.hallDates || {})[k]?.date && !s.date) ? '<p class="hall-alert">⚠️ توجد قاعة مكتملة لم يُحدَّد موعدها بعد. اضغط «حدّد الموعد» تحتها.</p>' : ''}
         <div class="row" style="margin-top:12px;flex-wrap:wrap;gap:6px">
           <button class="btn ${s.open ? 'sec' : 'gold'} sm" data-act="mkToggleOpen" data-id="${s.id}">${s.open ? '⏹ إيقاف الاختبار' : '▶ إتاحة الاختبار'}</button>
           <button class="btn ghost sm" data-act="mkToggleBook" data-id="${s.id}">${s.bookingOpen ? 'إغلاق الحجز' : 'فتح الحجز'}</button>
@@ -58,12 +64,13 @@ export function createMock(h) {
   const bar = v => `<div class="bar"><i style="width:${Math.min(100, v || 0)}%"></i></div>`;
 
   function editor(s) {
-    const v = s || { title: 'الاختبار المحاكي المدرسي', date: today(), time: '08:00', place: '', maxHalls: 3, bookingOpen: true, open: false, levels: Object.keys(LEVELS) };
-    h.modal(`<h2>${s ? 'تعديل الموعد' : 'موعد جديد للاختبار المحاكي'}</h2>
+    const v = s || { title: 'الاختبار المحاكي المدرسي', date: '', time: '', place: '', maxHalls: 3, bookingOpen: true, open: false, levels: Object.keys(LEVELS) };
+    h.modal(`<h2>${s ? 'تعديل الحجز' : 'فتح حجز للاختبار المحاكي'}</h2>
       <form id="mkForm">
         <div class="field"><label>العنوان</label><input name="title" value="${esc(v.title || '')}" required></div>
-        <div class="grid g3"><div class="field"><label>التاريخ</label><input type="date" name="date" value="${esc(v.date || '')}" required></div>
-          <div class="field"><label>الوقت</label><input type="time" name="time" value="${esc(v.time || '')}" required></div>
+        <div class="hint" style="margin-bottom:10px">📌 اترك التاريخ والوقت فارغين: يحجز الطلاب مقاعدهم أولًا، وعندما تكتمل القاعة (${SEATS} طالبًا) تحدّد موعدها من بطاقة الحجز. املأهما فقط إذا أردت موعدًا واحدًا لكل القاعات.</div>
+        <div class="grid g3"><div class="field"><label>التاريخ (اختياري)</label><input type="date" name="date" value="${esc(v.date || '')}"></div>
+          <div class="field"><label>الوقت (اختياري)</label><input type="time" name="time" value="${esc(v.time || '')}"></div>
           <div class="field"><label>عدد القاعات (${SEATS} مقعدًا لكل قاعة)</label><input type="number" name="maxHalls" min="1" max="30" value="${v.maxHalls || 1}" required></div></div>
         <div class="field"><label>المكان (اختياري)</label><input name="place" value="${esc(v.place || '')}" placeholder="مثال: مبنى المتوسطة — الدور الأول"></div>
         <div class="field"><label>المستويات المسموح لها بالحجز</label><div class="row" style="gap:14px;flex-wrap:wrap">${Object.entries(LEVELS).map(([k, l]) => `<label class="chk"><input type="checkbox" name="levels" value="${k}" ${levelsOf(v).includes(k) ? 'checked' : ''}> ${l.name} <small class="muted">(${l.desc})</small></label>`).join('')}</div></div>
@@ -80,9 +87,28 @@ export function createMock(h) {
     if (!levels.length) return h.toast('اختر مستوى واحدًا على الأقل');
     let maxHalls = Math.max(1, Math.min(30, Number(fd.get('maxHalls')) || 1));
     if (old && maxHalls < hallsUsed(old)) maxHalls = hallsUsed(old);
-    const x = { id: id || undefined, title: fd.get('title').trim(), date: fd.get('date'), time: fd.get('time'), place: fd.get('place').trim(), maxHalls, levels, year: h.curYear() };
+    const x = { id: id || undefined, title: fd.get('title').trim(), date: fd.get('date') || null, time: fd.get('date') ? (fd.get('time') || null) : null, place: fd.get('place').trim(), maxHalls, levels, year: h.curYear() };
     if (!old) Object.assign(x, { booked: 0, bookingOpen: true, open: false, created: today() });
     await h.db.putSession(x); h.closeModal(); await h.reload(); h.toast('تم حفظ الموعد');
+  }
+
+  function hallDateModal(sid, n) {
+    const s = S.sessions.find(x => x.id === sid); if (!s) return;
+    const w = (s.hallDates || {})[n] || {}, cnt = hallCount(s, n);
+    h.modal(`<h2>📅 موعد قاعة ${n}</h2>
+      <p class="muted" style="margin-top:0">${esc(s.title || 'الاختبار المحاكي')} · في القاعة ${cnt} من ${SEATS} طالبًا${cnt < SEATS ? ' (لم تكتمل بعد)' : ' (مكتملة ✓)'}. يظهر الموعد فورًا في تذكرة كل طالب في هذه القاعة وعند ولي أمره.</p>
+      <form id="mkHallForm" data-id="${sid}" data-h="${n}">
+        <div class="grid g3"><div class="field"><label>التاريخ</label><input type="date" name="date" value="${esc(w.date || '')}" required></div>
+          <div class="field"><label>الوقت</label><input type="time" name="time" value="${esc(w.time || '08:00')}" required></div>
+          <div class="field"><label>المكان (اختياري)</label><input name="place" value="${esc(w.place || s.place || '')}" placeholder="مثال: معمل الحاسب 2"></div></div>
+        <div class="row"><button class="btn">حفظ الموعد</button><button type="button" class="btn ghost" data-act="closeModal">إلغاء</button><span class="sp"></span>
+          ${w.date ? `<button type="button" class="btn ghost danger sm" data-act="mkHallDateClear" data-id="${sid}" data-h="${n}">إلغاء الموعد</button>` : ''}</div>
+      </form>`);
+  }
+  async function saveHallDate(form) {
+    const s = S.sessions.find(x => x.id === form.dataset.id), n = form.dataset.h, fd = new FormData(form);
+    const hd = { ...(s.hallDates || {}), [n]: { date: fd.get('date'), time: fd.get('time'), place: fd.get('place').trim() } };
+    await h.db.putSession({ id: s.id, hallDates: hd }); h.closeModal(); await h.reload(); h.toast(`تم تحديد موعد قاعة ${n} ✓`);
   }
 
   async function hallsModal(sid) {
@@ -96,7 +122,7 @@ export function createMock(h) {
     h.modal(`<div class="row no-print" style="margin-left:40px;margin-bottom:10px"><h2 style="margin:0">📋 كشوف القاعات</h2><span class="sp"></span><button class="btn" data-act="print">🖨️ طباعة الكشوف</button></div>
       <p class="muted no-print" style="margin-top:0;font-size:13px">كل قاعة في صفحة مستقلة لتعليقها على الباب أو للتحضير. ${B.length} طالبًا في ${halls.length} قاعات. «✓» = سلّم الاختبار المحاكي.</p>
       <div class="rep">${halls.length ? halls.map(n => { const rows = B.filter(b => b.hall === n); return `<div class="rpage">${header}
-        <div class="rtitle"><h1>قاعة ${n}</h1><p>${esc(fmtDate(s.date))} · ${esc(fmtTime(s.time))}${s.place ? ' · ' + esc(s.place) : ''} · ${rows.length} من ${SEATS} مقعدًا</p></div>
+        <div class="rtitle"><h1>قاعة ${n}</h1><p>${(() => { const w = hallWhen(s, n); return w ? esc(fmtDate(w.date)) + (w.time ? ' · ' + esc(fmtTime(w.time)) : '') + (w.place ? ' · ' + esc(w.place) : '') : 'الموعد: يُحدَّد بعد اكتمال القاعة'; })()} · ${rows.length} من ${SEATS} مقعدًا</p></div>
         <table class="rt"><tr><th style="width:56px">المقعد</th><th>اسم الطالب</th><th>المرحلة والصف</th><th>رمز الدخول</th><th style="width:60px">الحضور</th><th class="no-print" style="width:60px"></th></tr>
         ${rows.map(b => `<tr><td><b>${b.seatNo}</b></td><td>${esc(b.name)}</td><td>${esc((STAGES[b.stage]?.name || '') + ' — ' + (b.grade || ''))}</td><td style="direction:ltr;text-align:right">${esc(b.code || '')}</td><td>${done.has(b.studentKey) ? '✓' : ''}</td><td class="no-print"><button class="btn ghost sm danger" data-act="mkUnbook" data-key="${esc(b.studentKey)}">إلغاء</button></td></tr>`).join('')}</table>
         <div class="rsign"><div><span>مراقب القاعة</span><i></i><small>الاسم والتوقيع</small></div><div><span>منسق الموهوبين</span><i></i><small>الاسم والتوقيع</small></div><div></div></div></div>`; }).join('') : '<div class="card empty">لا توجد حجوزات في هذا الموعد بعد.</div>'}</div>`);
@@ -116,16 +142,16 @@ export function createMock(h) {
       <div class="tk-head"><img src="assets/logo.png" alt=""><div><b>تذكرة الاختبار المحاكي</b><span>${esc(SITE.schoolName)} · وحدة رعاية الموهوبين</span></div><img src="assets/gifted.png" alt=""></div>
       <div class="tk-body">
         <div class="tk-name">${esc(p.name)}<small>${esc((STAGES[p.stage]?.name || '') + ' — الصف ' + p.grade)} · رمز الدخول <span dir="ltr">${esc(p.code || '')}</span></small></div>
-        <div class="tk-grid"><div><span>القاعة</span><b>${b.hall}</b></div><div><span>المقعد</span><b>${b.seatNo}</b></div><div><span>التاريخ</span><b class="sm">${esc(fmtDate(s.date))}</b></div><div><span>الوقت</span><b class="sm">${esc(fmtTime(s.time))}</b></div></div>
-        ${s.place ? `<p class="tk-place">📍 ${esc(s.place)}</p>` : ''}
-        <p class="tk-note">احضر قبل الموعد بعشر دقائق ومعك رمز الدخول والرقم السري. يبدأ الاختبار عندما يتيحه المنسق في القاعة: ${mockTotal()} سؤالًا في 4 أقسام، لكل قسم ${MOCK.sectionMinutes} دقائق.</p>
+        ${(() => { const w = hallWhen(s, b.hall); return `<div class="tk-grid"><div><span>القاعة</span><b>${b.hall}</b></div><div><span>المقعد</span><b>${b.seatNo}</b></div>${w ? `<div><span>التاريخ</span><b class="sm">${esc(fmtDate(w.date))}</b></div><div><span>الوقت</span><b class="sm">${esc(fmtTime(w.time)) || '—'}</b></div>` : `<div class="tk-wait"><span>الموعد</span><b class="sm">⏳ يُحدَّد بعد اكتمال القاعة</b><small>في قاعتك الآن ${hallCount(s, b.hall)} من ${SEATS} طالبًا</small></div>`}</div>
+        ${w?.place ? `<p class="tk-place">📍 ${esc(w.place)}</p>` : ''}`; })()}
+        <p class="tk-note">${hallWhen(s, b.hall) ? '' : 'سيعلن منسق الموهوبين موعد قاعتك عند اكتمالها، ويظهر هنا تلقائيًا. '}احضر قبل الموعد بعشر دقائق ومعك رمز الدخول والرقم السري. يبدأ الاختبار عندما يتيحه المنسق في القاعة: ${mockTotal()} سؤالًا في 4 أقسام، لكل قسم ${MOCK.sectionMinutes} دقائق.</p>
       </div></div>`;
   }
 
   function studentView(p, role) {
     const L = sorted(), mine = S.myBookings || {}, myL = levelOf(p.stage, p.grade);
     const booked = L.filter(s => mine[s.id]);
-    const upcoming = L.filter(s => !mine[s.id] && s.bookingOpen && s.date >= today() && levelsOf(s).includes(myL));
+    const upcoming = L.filter(s => !mine[s.id] && s.bookingOpen && (!s.date || s.date >= today()) && levelsOf(s).includes(myL));
     let html = '';
     booked.forEach(s => {
       const b = mine[s.id], done = mockDone(p, s.id);
@@ -138,12 +164,12 @@ export function createMock(h) {
           <span class="sp"></span><button class="btn ghost sm" data-act="mkPrintTicket">🖨️ طباعة التذكرة</button></div></div>`;
     });
     if (!booked.length) {
-      html += `<div class="card center" style="max-width:720px;margin:0 auto 16px"><div style="font-size:42px">🎟️</div><h2>احجز موعد الاختبار المحاكي</h2>
-        <p>اختبار في المدرسة يحاكي مقياس موهبة: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> مدتها <b>${mockMinutes()} دقيقة</b>. اختر موعدًا مناسبًا، ويُخصَّص لك مقعد في قاعة تلقائيًا.</p></div>`;
+      html += `<div class="card center" style="max-width:720px;margin:0 auto 16px"><div style="font-size:42px">🎟️</div><h2>احجز مقعدك في الاختبار المحاكي</h2>
+        <p>اختبار في المدرسة يحاكي مقياس موهبة: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> مدتها <b>${mockMinutes()} دقيقة</b>. احجز مقعدك فتُخصَّص لك قاعة ومقعد تلقائيًا، ويُحدَّد موعد الاختبار عندما تكتمل قاعتك (${SEATS} طالبًا).</p></div>`;
       html += upcoming.length ? `<div class="grid g2" style="max-width:900px;margin:auto">${upcoming.map(s => {
         const left = cap(s) - (s.booked || 0);
         return `<div class="card"><h3 style="margin:0 0 4px">${esc(s.title || 'الاختبار المحاكي')}</h3>
-          <p class="muted" style="margin:0 0 8px">📅 ${esc(fmtDate(s.date))}<br>⏰ ${esc(fmtTime(s.time))}${s.place ? '<br>📍 ' + esc(s.place) : ''}</p>
+          <p class="muted" style="margin:0 0 8px">${s.date ? `📅 ${esc(fmtDate(s.date))}${s.time ? '<br>⏰ ' + esc(fmtTime(s.time)) : ''}` : '📅 الموعد يُحدَّد بعد اكتمال القاعة'}${s.place ? '<br>📍 ' + esc(s.place) : ''}</p>
           ${bar((s.booked || 0) / cap(s) * 100)}<p style="font-size:13px;margin:6px 0 10px">${left > 0 ? `متبقٍّ <b>${left}</b> مقعدًا` : 'مكتمل'}</p>
           <button class="btn" data-act="mkBook" data-id="${s.id}" ${left > 0 ? '' : 'disabled'}>احجز مقعدي</button></div>`;
       }).join('')}</div>` : '<div class="card empty" style="max-width:720px;margin:auto">لا توجد مواعيد متاحة للحجز الآن. ترقّب إعلان منسق الموهوبين.</div>';
@@ -157,7 +183,7 @@ export function createMock(h) {
       const b = await h.db.book(sid, { studentKey: p.id, name: p.name, code: p.code || '', stage: p.stage, grade: p.grade });
       S.myBookings = { ...(S.myBookings || {}), [sid]: b };
       await h.reload();
-      h.toast(`تم الحجز ✓ قاعة ${b.hall} — مقعد ${b.seatNo}`);
+      h.toast(`تم الحجز ✓ قاعة ${b.hall} — مقعد ${b.seatNo}. يُحدَّد الموعد عند اكتمال القاعة`);
     } catch (e) {
       console.error(e);
       h.toast(e.message === 'full' ? 'اكتمل هذا الموعد. اختر موعدًا آخر.' : e.message === 'closed' ? 'أُغلق الحجز في هذا الموعد.' : 'تعذر الحجز، حاول مرة أخرى.');
@@ -175,6 +201,8 @@ export function createMock(h) {
       await h.db.deleteSession(el.dataset.id); S.form.mkDel = null; h.closeModal(); await h.reload(); h.toast('حُذف الموعد');
     },
     mkHalls: el => hallsModal(el.dataset.id),
+    mkHallDate: el => hallDateModal(el.dataset.id, el.dataset.h),
+    mkHallDateClear: async el => { const s = S.sessions.find(x => x.id === el.dataset.id), hd = { ...(s.hallDates || {}) }; delete hd[el.dataset.h]; await h.db.putSession({ id: s.id, hallDates: hd }); h.closeModal(); await h.reload(); h.toast('أُلغي موعد القاعة'); },
     mkUnbook: async el => {
       const key = el.dataset.key;
       if (S.form.mkUn !== key) { S.form.mkUn = key; return h.toast('اضغط «إلغاء» مرة أخرى لتأكيد إلغاء حجز الطالب'); }
@@ -184,5 +212,5 @@ export function createMock(h) {
     mkStart: el => h.startMock(el.dataset.id),
     mkPrintTicket: () => window.print(),
   };
-  return { coordView, studentView, editor, save, loadMine, actions };
+  return { coordView, studentView, editor, save, saveHallDate, loadMine, actions };
 }

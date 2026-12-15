@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=39';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=39';
-import { createMock, mockTotal } from './mock.js?v=39';
-import { createCompetitions } from './competitions.js?v=39';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=39';
-import { db, initDB, uid } from './db.js?v=39';
-import { createAssistant } from './assistant.js?v=39';
-import { createQBank } from './qbank.js?v=39';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=39';
-import { createWhatsApp } from './whatsapp.js?v=39';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=39';
-import { buildReport } from './report.js?v=39';
-import { createAchievements } from './achievements.js?v=39';
-import { createChallenges } from './challenges.js?v=39';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=39';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=40';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=40';
+import { createMock, mockTotal } from './mock.js?v=40';
+import { createCompetitions } from './competitions.js?v=40';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=40';
+import { db, initDB, uid } from './db.js?v=40';
+import { createAssistant } from './assistant.js?v=40';
+import { createQBank } from './qbank.js?v=40';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=40';
+import { createWhatsApp } from './whatsapp.js?v=40';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=40';
+import { buildReport } from './report.js?v=40';
+import { createAchievements } from './achievements.js?v=40';
+import { createChallenges } from './challenges.js?v=40';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=40';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -1132,7 +1132,7 @@ document.addEventListener('click', e => {
   if (el.tagName === 'A') e.preventDefault();
   A[el.dataset.act]?.(el);
 });
-document.addEventListener('submit', e => { if (e.target.id === 'mwBandsForm') { e.preventDefault(); mt.saveBands(new FormData(e.target)); } if (e.target.id === 'mtForm') { e.preventDefault(); mt.save(new FormData(e.target), S.user.id); } if (e.target.id === 'mtFormC') { e.preventDefault(); mt.save(new FormData(e.target), e.target.dataset.id, true); } if (e.target.id === 'mkForm') { e.preventDefault(); mk.save(new FormData(e.target)); } if (e.target.id === 'chForm') ch.save(e); if (e.target.id === 'acForm') ach.submit(e); if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
+document.addEventListener('submit', e => { if (e.target.id === 'mwBandsForm') { e.preventDefault(); mt.saveBands(new FormData(e.target)); } if (e.target.id === 'mtForm') { e.preventDefault(); mt.save(new FormData(e.target), S.user.id); } if (e.target.id === 'mtFormC') { e.preventDefault(); mt.save(new FormData(e.target), e.target.dataset.id, true); } if (e.target.id === 'mkForm') { e.preventDefault(); mk.save(new FormData(e.target)); } if (e.target.id === 'mkHallForm') { e.preventDefault(); mk.saveHallDate(e.target); } if (e.target.id === 'chForm') ch.save(e); if (e.target.id === 'acForm') ach.submit(e); if (e.target.id === 'prForm') pr.submit(e); if (e.target.id === 'qbForm') qb.save(e); if (e.target.id === 'stForm') saveStudent(e); if (e.target.id === 'loginForm') doLogin(e); });
 document.addEventListener('input', e => {
   const id = e.target.id;
   if (id === 'fQ' || id === 'qbQ') { S.form[id] = e.target.value; const pos = e.target.selectionStart; render(); const n = $('#' + id); n.focus(); n.setSelectionRange(pos, pos); }
