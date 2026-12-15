@@ -1,8 +1,8 @@
 // ===================== متابعة مقياس موهبة (البرنامج الوطني للكشف عن الموهوبين) =====================
 // الطالب أو ولي أمره يسجّل: هل سجّل، وموعد اختباره ومقره، ثم درجته ونتيجته.
 // المنسق يرى الجميع في جدول واحد مع رحلة الطالب: الاختبار التجريبي ← المحاكي المدرسي ← مقياس موهبة.
-import { STAGES } from './data.js?v=36';
-import { normPhone } from './whatsapp.js?v=36';
+import { STAGES, isInternalOnly } from './data.js?v=37';
+import { normPhone } from './whatsapp.js?v=37';
 
 export const OUTCOMES = {
   '': { t: '— لم تظهر بعد —', cls: 'b-none' },
@@ -75,7 +75,7 @@ export function createMawhibaTrack(h) {
     const reg = P.filter(p => M(p).registered), dated = P.filter(p => M(p).testDate), up = P.filter(p => M(p).testDate && days(M(p).testDate) >= 0 && days(M(p).testDate) <= 7);
     const scored = P.filter(p => Number(M(p).score) >= 1000), qual = P.filter(p => ['enrichment', 'schools', 'both'].includes(M(p).outcome));
     const avg = scored.length ? Math.round(scored.reduce((s, p) => s + Number(M(p).score), 0) / scored.length) : '—';
-    const flt = { all: P, reg, notreg: P.filter(p => !M(p).registered && (p.category === 'strong' || p.category === 'promising')), up, scored }[f] || P;
+    const flt = { all: P, reg, notreg: P.filter(p => !isInternalOnly(p) && !M(p).registered && (p.category === 'strong' || p.category === 'promising')), up, scored }[f] || P;
     const rows = flt.slice().sort((a, b) => (M(a).testDate || '9999').localeCompare(M(b).testDate || '9999') || a.name.localeCompare(b.name, 'ar'));
     return `<div class="row"><div><h1>متابعة مقياس موهبة</h1><p class="sub">من سجّل، ومتى يختبر، وماذا حقق — مع رحلة كل طالب من اختبار المنصة إلى نتيجة موهبة.</p></div><span class="sp"></span><button class="btn ghost sm" data-act="print">🖨️ طباعة</button></div>
     <div class="grid g4 mt-kpis">
@@ -88,7 +88,7 @@ export function createMawhibaTrack(h) {
     ${f === 'notreg' ? '<div class="hint" style="margin-bottom:10px">هؤلاء صنّفتهم المنصة «واعد بقوة» أو «واعد» ولم يُسجَّلوا في موهبة بعد: تواصل مع أسرهم من «رسائل واتساب».</div>' : ''}
     <div class="tbl"><table><tr><th>الطالب</th><th>المرحلة والصف</th><th>التسجيل</th><th>موعد الاختبار</th><th>رحلة الطالب</th><th>النتيجة</th><th class="no-print"></th></tr>
     ${rows.map(p => { const m = M(p), t = trialOf(p.id), k = mockOf(p.id), d = m.testDate ? days(m.testDate) : null, ph = normPhone(p.phone);
-      return `<tr><td><b>${esc(p.name)}</b></td><td>${esc((STAGES[p.stage]?.name || '') + ' — ' + p.grade)}</td>
+      return `<tr><td><b>${esc(p.name)}</b>${isInternalOnly(p) ? '<br><span class="badge b-internal">ترشيح داخلي فقط</span>' : ''}</td><td>${esc((STAGES[p.stage]?.name || '') + ' — ' + p.grade)}</td>
       <td>${m.registered ? '✅' : '—'}</td>
       <td>${m.testDate ? `${esc(fmt(m.testDate))}${m.testTime ? '<br><small>' + esc(fmtT(m.testTime)) + '</small>' : ''}${m.center ? '<br><small class="muted">📍 ' + esc(m.center) + '</small>' : ''}${d !== null && d >= 0 && d <= 7 ? `<br><span class="badge b-review">${d === 0 ? 'اليوم' : d === 1 ? 'غدًا' : 'بعد ' + d + ' أيام'}</span>` : ''}` : '<span class="muted">—</span>'}</td>
       <td class="mt-journey"><span title="الاختبار التجريبي">${t ? t.total + '٪' : '—'}</span><i>←</i><span title="الاختبار المحاكي المدرسي">${k ? k.total + '٪' : '—'}</span><i>←</i><span title="درجة مقياس موهبة" class="${m.score ? 'mw' : ''}">${m.score || '—'}</span></td>

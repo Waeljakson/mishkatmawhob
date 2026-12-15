@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=36';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK } from './data.js?v=36';
-import { createMock, mockTotal } from './mock.js?v=36';
-import { createCompetitions } from './competitions.js?v=36';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=36';
-import { db, initDB, uid } from './db.js?v=36';
-import { createAssistant } from './assistant.js?v=36';
-import { createQBank } from './qbank.js?v=36';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=36';
-import { createWhatsApp } from './whatsapp.js?v=36';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=36';
-import { buildReport } from './report.js?v=36';
-import { createAchievements } from './achievements.js?v=36';
-import { createChallenges } from './challenges.js?v=36';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=36';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=37';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=37';
+import { createMock, mockTotal } from './mock.js?v=37';
+import { createCompetitions } from './competitions.js?v=37';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=37';
+import { db, initDB, uid } from './db.js?v=37';
+import { createAssistant } from './assistant.js?v=37';
+import { createQBank } from './qbank.js?v=37';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=37';
+import { createWhatsApp } from './whatsapp.js?v=37';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=37';
+import { buildReport } from './report.js?v=37';
+import { createAchievements } from './achievements.js?v=37';
+import { createChallenges } from './challenges.js?v=37';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=37';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -380,9 +380,10 @@ function countdown() {
 function eligibilityResult(stage, grade) {
   if (!stage || !grade) return '';
   const e = MAWHIBA.eligibility.find(x => x.stage === stage && x.grade === grade);
-  const sup = MAWHIBA.supportedGrades.some(x => x.stage === stage && x.grade === grade);
+  const internal = stage === 'primary' && grade === 'الثالث';
+  const sup = !internal && MAWHIBA.supportedGrades.some(x => x.stage === stage && x.grade === grade);
   if (!e) return `<div class="elig no">الصف ${esc(grade)} ${stageName(stage)} ليس ضمن الصفوف المستهدفة في المقياس هذا العام. الصفوف المستهدفة من الثالث الابتدائي إلى الأول الثانوي. يمكنه المشاركة في برامج موهبة التي لا تتطلب المقياس (انظر أسفل الصفحة).</div>`;
-  return `<div class="elig ok">✅ مؤهل للتسجيل — <b>${e.level}</b>، والعمر المستهدف لهذا الصف ${e.age} سنة.${sup ? '<br>⭐ صفه من صفوف <b>الترشيح المدعوم</b>: قد يحصل على مقعد مجاني بترشيح المدرسة، فتواصل مع منسق الموهوبين.' : ''}<br>تذكّر: يؤدي الطالب المقياس مرة واحدة فقط في كل مستوى.</div>`;
+  return `<div class="elig ok">✅ مؤهل للتسجيل — <b>${e.level}</b>، والعمر المستهدف لهذا الصف ${e.age} سنة.${sup ? '<br>⭐ صفه من صفوف <b>الترشيح المدعوم</b>: قد يحصل على مقعد مجاني بترشيح المدرسة، فتواصل مع منسق الموهوبين.' : ''}${internal ? '<br>🏫 <b>تنويه:</b> ' + INTERNAL_NOTE + ' ويمكن لولي الأمر تسجيله في المقياس بنفسه إن رغب.' : ''}<br>تذكّر: يؤدي الطالب المقياس مرة واحدة فقط في كل مستوى.</div>`;
 }
 function viewMawhiba(child) {
   const st = S.form.eStage || child?.stage || '', gr = S.form.eGrade || child?.grade || '';
@@ -438,7 +439,7 @@ function profileHTML(p, coord) {
   const cat = CATEGORY[p.category], r = p.result;
   const top = r ? [...AB_KEYS].sort((a, b) => r.scores[b] - r.scores[a]).slice(0, 2) : [];
   return `
-  <div class="row"><div><h2 style="margin:0">${esc(p.name)}</h2><div class="muted">${stageName(p.stage)} — الصف ${esc(p.grade)} ${p.section ? '/ ' + esc(p.section) : ''} ${coord ? `— الرمز <b>${esc(p.code)}</b>` : ''}</div></div>
+  <div class="row"><div><h2 style="margin:0">${esc(p.name)}</h2><div class="muted">${stageName(p.stage)} — الصف ${esc(p.grade)} ${p.section ? '/ ' + esc(p.section) : ''} ${coord ? `— الرمز <b>${esc(p.code)}</b>` : ''}</div>${isInternalOnly(p) ? '<span class="badge b-internal" title="' + INTERNAL_NOTE + '">🏫 ترشيح داخلي فقط</span>' : ''}</div>
   <span class="sp"></span><span class="badge ${cat.cls}" style="font-size:15px;padding:5px 16px">${cat.t}</span></div>
   <div class="grid g4" style="margin:16px 0">
     <div class="kpi g"><div class="v">${p.index ?? '—'}</div><div class="l">مؤشر الموهبة (من 100)</div></div>
@@ -544,7 +545,7 @@ function coordStudents() {
   <div class="tbl"><table><tr><th>الطالب</th><th>المرحلة / الصف</th><th>الرمز</th><th>الاختبار</th><th>المئين</th><th>المعلم</th><th>المعدل</th><th>المؤشر</th><th>التصنيف</th><th>تنبيهات</th></tr>
   ${P.map(p => `<tr><td><a href="#" data-act="openStudent" data-id="${p.id}"><b>${esc(p.name)}</b></a></td><td>${stageName(p.stage)} — ${esc(p.grade)}${p.section ? '/' + esc(p.section) : ''}</td><td>${esc(p.code)}</td>
     <td>${p.result ? p.result.total + '%' : '<span class="muted">—</span>'}</td><td>${fmtPct(p.pct)}</td><td>${p.teacherScore ?? '—'}</td><td>${p.academicAvg ?? '—'}</td>
-    <td><b>${p.index ?? '—'}</b></td><td><span class="badge ${CATEGORY[p.category].cls}">${CATEGORY[p.category].t}</span></td>
+    <td><b>${p.index ?? '—'}</b></td><td><span class="badge ${CATEGORY[p.category].cls}">${CATEGORY[p.category].t}</span>${isInternalOnly(p) ? '<br><span class="badge b-internal" title="' + INTERNAL_NOTE + '">ترشيح داخلي</span>' : ''}</td>
     <td>${p.flags.filter(x => x.k !== 'ability').map(x => `<span class="flag ${x.k}" title="${x.t}">${x.k === 'hidden' ? 'خفي' : x.k === 'unnoticed' ? 'لم يُلحظ' : 'مدعوم'}</span>`).join('')}</td></tr>`).join('') || '<tr><td colspan="10" class="empty">لا يوجد طلاب مطابقون</td></tr>'}
   </table></div>`;
 }
@@ -859,8 +860,10 @@ function viewStudent() {
   const p = prof(S.user.id);
   if (S.quiz) return viewQuiz();
   if (!p.eligible) return outOfScope(p);
-  const t = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['mawhiba', 'اختبار موهبة'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
-  if (S.tab === 'mawhiba') return t + mt.card(p, 'student') + cp.myNoms(p, 'student');
+  const tIn = isInternalOnly(p) && S.tab !== 'mawhiba' ? internalNote('student', true) : '';
+  const t0 = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['mawhiba', 'اختبار موهبة'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
+  const t = t0 + tIn;
+  if (S.tab === 'mawhiba') return t + (isInternalOnly(p) ? internalNote('student') : mt.card(p, 'student')) + cp.myNoms(p, 'student');
   if (S.tab === 'booking') return t + mk.studentView(p, 'student');
   if (S.tab === 'comps') return t + cp.view('student', p);
   if (S.tab === 'achieve') return t + ach.listHTML(p.id, p.achievements, { canAdd: true }) + studentProgramsHTML(p, esc);
@@ -996,16 +999,23 @@ function outOfScope(p) {
     <p>${esc(p.name)} مسجّل في ${esc((STAGES[p.stage]?.name || '') + ' — الصف ' + p.grade)}، وهو خارج الفئة التي تستهدفها المنصة حاليًا.</p>
     <p class="muted">يمكنك الاطلاع على دليل التسجيل في موهبة من الصفحة الرئيسية، وللاستفسار تواصل مع منسق الموهوبين.</p></div>` + viewMawhiba(p);
 }
+// تنويه الصف الثالث الابتدائي: ترشيح داخلي فقط
+function internalNote(role, slim) {
+  return slim ? `<div class="internal-note slim">🏫 <b>ترشيح داخلي فقط:</b> نتائجك في المنصة لاكتشاف موهبتك ورعايتها في برامج المدرسة، وليست ترشيحًا للبرنامج الوطني (موهبة).</div>`
+    : `<div class="card internal-note"><div style="font-size:40px">🏫</div><h3>ترشيح داخلي فقط</h3><p>${INTERNAL_NOTE}</p>
+      <p class="muted">${role === 'parent' ? 'نتائج ابنك في المنصة تساعدنا على اكتشاف موهبته مبكرًا ورعايته في برامج المدرسة، تمهيدًا لترشيحه في الصفوف التالية.' : 'نتائجك في المنصة تساعدنا على اكتشاف موهبتك مبكرًا ورعايتها في برامج المدرسة، تمهيدًا لترشيحك في الصفوف التالية.'}</p></div>`;
+}
 function viewParent() {
   const p = prof(S.user.id);
   if (!p.eligible) return outOfScope(p);
-  const t = tabs([['report', 'تقرير ابني'], ['booking', 'موعد الاختبار المدرسي'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  const t0 = tabs([['report', 'تقرير ابني'], ['booking', 'موعد الاختبار المدرسي'], ['nominate', 'ملاحظاتي عن ابني'], ['practice', 'تدريب ابني'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة'], ['help', 'دليل ولي الأمر']]);
+  const t = t0 + (isInternalOnly(p) ? internalNote('parent', true).replace('نتائجك', 'نتائج ابنك').replace('موهبتك', 'موهبته') : '');
   if (S.tab === 'booking') return t + mk.studentView(p, 'parent');
   if (S.tab === 'comps') return t + cp.view('parent', p);
   if (S.tab === 'practice') return t + `<div class="hint" style="margin:0 0 14px">👨‍👦 جلسة تدريب يحلّها ابنك بجوارك: اطلب منه أن يشرح لك طريقة تفكيره قبل أن تظهر الإجابة. نتائج التدريب لا تُسجَّل ولا تؤثر في تقريره.</div>` + viewPractice(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
   if (S.tab === 'report') return t + ann + cp.myNoms(p, 'parent') + `<div class="card">${profileHTML(p, false)}</div>
-    ${mt.card(p, 'parent')}`;
+    ${isInternalOnly(p) ? internalNote('parent') : mt.card(p, 'parent')}`;
   if (S.tab === 'nominate') {
     const mine = p.nominations.find(n => n.by === 'parent');
     if (mine && !S.form.pTraits) S.form.pTraits = Object.fromEntries(mine.ratings.map((v, i) => [i, v]));

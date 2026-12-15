@@ -1,5 +1,5 @@
 // ===================== التحليل: الدرجات، المئين، مؤشر الموهبة، تحليل الأسئلة =====================
-import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=36';
+import { BANK, ABILITIES, MAWHIBA, TEACHER_TRAITS, PARENT_TRAITS, PER_AXIS, levelOf, TALENT_DOMAINS } from './data.js?v=37';
 
 export const AB_KEYS = Object.keys(ABILITIES);
 
@@ -98,7 +98,7 @@ export function buildProfiles(students, results, nominations) {
     const flags = [];
     if (pct !== null && pct >= 85 && s.academicAvg && s.academicAvg < 85) flags.push({ k: 'hidden', t: 'موهوب خفي: قدراته عالية ومعدله الدراسي متوسط' });
     if (pct !== null && pct >= 90 && !tN.length) flags.push({ k: 'unnoticed', t: 'أداؤه مرتفع ولم يرشحه أي معلم' });
-    if (pct !== null && pct >= 80 && MAWHIBA.supportedGrades.some(g => g.stage === s.stage && g.grade === s.grade)) flags.push({ k: 'supported', t: 'صفه من صفوف الترشيح المدعوم في موهبة' });
+    if (pct !== null && pct >= 80 && !(s.stage === 'primary' && s.grade === 'الثالث') && MAWHIBA.supportedGrades.some(g => g.stage === s.stage && g.grade === s.grade)) flags.push({ k: 'supported', t: 'صفه من صفوف الترشيح المدعوم في موهبة' });
     talents.filter(t => t.score >= 67).forEach(t => flags.push({ k: 'talent', t: `موهبة ${TALENT_DOMAINS[t.domain].name} ${TALENT_DOMAINS[t.domain].ic}` }));
     if (abPct) { const top = AB_KEYS.filter(a => abPct[a] >= 90); if (top.length) flags.push({ k: 'ability', t: 'متميز في: ' + top.map(a => ABILITIES[a].short).join('، ') }); }
 

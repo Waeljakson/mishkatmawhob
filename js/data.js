@@ -23,6 +23,9 @@ export const LEVELS = {
 // الفئة المستهدفة في المنصة: من الصف الثالث الابتدائي إلى الصف الأول الثانوي فقط
 export const ELIGIBLE = { primary: ['الثالث', 'الرابع', 'الخامس', 'السادس'], middle: ['الأول', 'الثاني', 'الثالث'], secondary: ['الأول'] };
 export const isEligible = s => !!s && (ELIGIBLE[s.stage] || []).includes(s.grade);
+// الصف الثالث الابتدائي: ترشيح داخلي فقط (برامج المدرسة)، ولا يُرشَّح عن طريق المدرسة للبرنامج الوطني (موهبة)
+export const isInternalOnly = s => !!s && s.stage === 'primary' && s.grade === 'الثالث';
+export const INTERNAL_NOTE = 'طلاب الصف الثالث الابتدائي: الترشيح داخلي فقط لبرامج المدرسة الإثرائية، وليس ترشيحًا للبرنامج الوطني للكشف عن الموهوبين (موهبة).';
 export const SCOPE_TEXT = 'من الصف الثالث الابتدائي إلى الصف الأول الثانوي';
 // الاختبار المحاكي المدرسي: أربعة أقسام (قسم لكل قدرة) لكل منها وقت مستقل، ولا رجوع لقسم سابق
 export const MOCK = { perAxis: 8, sectionMinutes: 10 };
@@ -33,7 +36,7 @@ export function levelOf(stage, grade) {
 }
 export const TEST_MINUTES = { L1: 25, L2: 25, L3: 25 };
 export const PER_AXIS = 5; // 5 أسئلة لكل قدرة = 20 سؤالًا في الاختبار
-import { BANK as PUBLIC_BANK } from './bank.js?v=36';
+import { BANK as PUBLIC_BANK } from './bank.js?v=37';
 // للتجربة على جهاز المطوّر فقط: بنك محلي غير مرفوع على GitHub
 let LOCAL_BANK = null;
 if (['localhost', '127.0.0.1'].includes(location.hostname)) { try { LOCAL_BANK = (await import('./bank.local.js')).BANK; } catch (e) { /* غير موجود */ } }
