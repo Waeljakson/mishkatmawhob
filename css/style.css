@@ -869,3 +869,8 @@ body:not(.landing) .ai-fab{background:linear-gradient(135deg,#0e5a40,#04170f);co
 .mw-mine>b{font-size:34px;color:var(--bc);line-height:1}.mw-mine div{display:flex;flex-direction:column;gap:4px}.mw-mine small{color:#5f6e67;font-size:12.5px}
 @media (max-width:760px){.mw-legend{grid-template-columns:1fr 1fr}.mw-classes{grid-template-columns:1fr}}
 @media print{.mw-class{box-shadow:none;page-break-inside:avoid}.mw-classes{display:block}.mw-class{margin-bottom:14px}}
+.mw-wait{display:flex;align-items:center;gap:14px;padding:14px 18px;border-radius:18px;text-decoration:none;color:#14261f;background:var(--ivory,#fff);border:1px solid rgba(184,138,50,.25);border-inline-start:6px solid var(--wc)}
+.mw-wait.w1{--wc:#c0841a}.mw-wait.w2{--wc:#2b6cb0}
+.mw-wait>span{font-size:30px}.mw-wait b{display:block;font-size:28px;color:var(--wc);line-height:1}.mw-wait small{color:#5f6e67}
+.mw-pend{margin-top:10px;padding:10px 12px;border-radius:12px;background:#faf6ea;font-size:13px;line-height:1.9}
+.mw-pend a{color:#0b3d2e}

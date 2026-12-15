@@ -1,8 +1,8 @@
 // ===================== متابعة مقياس موهبة (البرنامج الوطني للكشف عن الموهوبين) =====================
 // الطالب أو ولي أمره يسجّل: هل سجّل، وموعد اختباره ومقره، ثم درجته ونتيجته.
 // المنسق يرى الجميع في جدول واحد مع رحلة الطالب: الاختبار التجريبي ← المحاكي المدرسي ← مقياس موهبة.
-import { STAGES, isInternalOnly } from './data.js?v=38';
-import { normPhone } from './whatsapp.js?v=38';
+import { STAGES, isInternalOnly } from './data.js?v=39';
+import { normPhone } from './whatsapp.js?v=39';
 
 // تصنيف الطالب حسب درجته في مقياس موهبة (يعدّله المنسق من «فصول موهبة» ← «تعديل التصنيف»)
 export const DEFAULT_BANDS = [
@@ -33,6 +33,13 @@ export function createMawhibaTrack(h) {
   const { S, esc } = h;
   const bands = () => (S.settings?.mwBands?.length ? S.settings.mwBands : DEFAULT_BANDS).slice().sort((a, b) => b.min - a.min);
   const bandOf = score => { const n = Number(score); if (!(n >= 1000)) return null; return bands().find(b => n >= b.min) || bands()[bands().length - 1]; };
+  // حالة الطالب مع مقياس موهبة: له درجة / اختبر وينتظر الدرجة / مسجّل وينتظر الاختبار
+  const mwState = p => { const m = p.mawhiba || {};
+    if (Number(m.score) >= 1000) return 'scored';
+    if (m.registered || m.testDate) return m.testDate && days(m.testDate) < 0 ? 'awaitScore' : 'awaitTest';
+    return ''; };
+  const inClass = p => MW_CLASSES.some(c => c[0] === p.stage && c[1] === p.grade);
+  const className = p => (MW_CLASSES.find(c => c[0] === p.stage && c[1] === p.grade) || [, , '—'])[2];
   const bandTag = score => { const b = bandOf(score); return b ? `<span class="mw-band" style="--bc:${b.c}">${esc(b.t)}</span>` : ''; };
 
   function countdown(m) {
@@ -91,7 +98,7 @@ export function createMawhibaTrack(h) {
     const reg = P.filter(p => M(p).registered), dated = P.filter(p => M(p).testDate), up = P.filter(p => M(p).testDate && days(M(p).testDate) >= 0 && days(M(p).testDate) <= 7);
     const scored = P.filter(p => Number(M(p).score) >= 1000), qual = P.filter(p => ['enrichment', 'schools', 'both'].includes(M(p).outcome));
     const avg = scored.length ? Math.round(scored.reduce((s, p) => s + Number(M(p).score), 0) / scored.length) : '—';
-    const flt = { all: P, reg, notreg: P.filter(p => !isInternalOnly(p) && !M(p).registered && (p.category === 'strong' || p.category === 'promising')), up, scored }[f] || P;
+    const flt = { all: P, reg, notreg: P.filter(p => !isInternalOnly(p) && !M(p).registered && (p.category === 'strong' || p.category === 'promising')), up, scored, awaitTest: P.filter(p => mwState(p) === 'awaitTest'), awaitScore: P.filter(p => mwState(p) === 'awaitScore') }[f] || P;
     const rows = flt.slice().sort((a, b) => (M(a).testDate || '9999').localeCompare(M(b).testDate || '9999') || a.name.localeCompare(b.name, 'ar'));
     return `<div class="row"><div><h1>متابعة مقياس موهبة</h1><p class="sub">من سجّل، ومتى يختبر، وماذا حقق — مع رحلة كل طالب من اختبار المنصة إلى نتيجة موهبة.</p></div><span class="sp"></span><button class="btn ghost sm" data-act="print">🖨️ طباعة</button></div>
     <div class="grid g4 mt-kpis">
@@ -100,7 +107,7 @@ export function createMawhibaTrack(h) {
       <div class="kpi y"><div class="v">${scored.length}</div><div class="l">أدخلوا درجتهم · المتوسط ${avg}</div></div>
       <div class="kpi g"><div class="v">${qual.length}</div><div class="l">رُشّحوا أو قُبلوا في موهبة</div></div>
     </div>
-    <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin:10px 0">${[['all', 'الكل'], ['reg', 'المسجّلون'], ['up', 'موعدهم قريب'], ['scored', 'لهم درجة'], ['notreg', 'موهوبون لم يسجّلوا']].map(([k, t]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="mtFilter" data-v="${k}">${t}</button>`).join('')}</div>
+    <div class="row no-print" style="gap:6px;flex-wrap:wrap;margin:10px 0">${[['all', 'الكل'], ['reg', 'المسجّلون'], ['up', 'موعدهم قريب'], ['awaitTest', 'بانتظار الاختبار'], ['awaitScore', 'اختبروا وبانتظار الدرجة'], ['scored', 'لهم درجة'], ['notreg', 'موهوبون لم يسجّلوا']].map(([k, t]) => `<button class="chip ${f === k ? 'on' : ''}" data-act="mtFilter" data-v="${k}">${t}</button>`).join('')}</div>
     ${f === 'notreg' ? '<div class="hint" style="margin-bottom:10px">هؤلاء صنّفتهم المنصة «واعد بقوة» أو «واعد» ولم يُسجَّلوا في موهبة بعد: تواصل مع أسرهم من «رسائل واتساب».</div>' : ''}
     <div class="tbl"><table><tr><th>الطالب</th><th>المرحلة والصف</th><th>التسجيل</th><th>موعد الاختبار</th><th>رحلة الطالب</th><th>النتيجة</th><th class="no-print"></th></tr>
     ${rows.map(p => { const m = M(p), t = trialOf(p.id), k = mockOf(p.id), d = m.testDate ? days(m.testDate) : null, ph = normPhone(p.phone);
@@ -116,6 +123,14 @@ export function createMawhibaTrack(h) {
   // ---------- فصول موهبة وقائمة الدرجات ----------
   function classesView() {
     const P = (S.profiles || []).filter(p => Number(p.mawhiba?.score) >= 1000);
+    const WS = (S.profiles || []).filter(p => inClass(p) && mwState(p) === 'awaitScore').sort((a, b) => (a.mawhiba.testDate).localeCompare(b.mawhiba.testDate));
+    const WT = (S.profiles || []).filter(p => inClass(p) && mwState(p) === 'awaitTest').sort((a, b) => (a.mawhiba.testDate || '9999').localeCompare(b.mawhiba.testDate || '9999') || a.name.localeCompare(b.name, 'ar'));
+    const whenTxt = m => { if (!m.testDate) return '<span class="badge b-draft">لم يُحدَّد موعد</span>'; const d = days(m.testDate);
+      return d < 0 ? `<span class="muted">اختبر منذ ${-d === 1 ? 'يوم' : -d === 2 ? 'يومين' : -d + ' يومًا'}</span>` : `<span class="badge ${d <= 7 ? 'b-review' : 'b-ok'}">${d === 0 ? 'اليوم' : d === 1 ? 'غدًا' : 'بعد ' + d + ' يومًا'}</span>`; };
+    const waitTable = (list, kind) => `<table class="mw-roster"><tr><th>#</th><th>الطالب</th><th>الفصل</th><th>موعد الاختبار</th><th>الحالة</th><th class="no-print"></th></tr>
+      ${list.map((p, i) => { const m = p.mawhiba || {}; return `<tr><td>${i + 1}</td><td><a href="#" data-act="openStudent" data-id="${p.id}">${esc(p.name)}</a>${p.section ? ` <small class="muted">${esc(p.section)}</small>` : ''}</td><td>${esc(className(p))}</td>
+        <td>${m.testDate ? esc(fmt(m.testDate)) + (m.testTime ? '<br><small>' + esc(fmtT(m.testTime)) + '</small>' : '') + (m.center ? '<br><small class="muted">📍 ' + esc(m.center) + '</small>' : '') : '<span class="muted">—</span>'}</td>
+        <td>${whenTxt(m)}</td><td class="no-print"><button class="btn ghost sm" data-act="mtEdit" data-id="${p.id}">${kind === 'score' ? '➕ أدخل الدرجة' : '✏️'}</button></td></tr>`; }).join('')}</table>`;
     const B = bands(), mode = S.form.mwcMode || 'classes';
     const dist = list => B.map(b => ({ b, n: list.filter(p => bandOf(p.mawhiba.score) === b).length }));
     const avg = list => list.length ? Math.round(list.reduce((s, p) => s + Number(p.mawhiba.score), 0) / list.length) : '—';
@@ -132,16 +147,24 @@ export function createMawhibaTrack(h) {
       <div class="kpi g"><div class="v">${top[0]?.mawhiba.score || '—'}</div><div class="l">أعلى درجة${top[0] ? ' — ' + esc(top[0].name.split(' ')[0]) : ''}</div></div>
       <div class="kpi b"><div class="v">${MW_CLASSES.filter(c => P.some(p => p.stage === c[0] && p.grade === c[1])).length}</div><div class="l">فصل فيه طلاب</div></div>
     </div>
+    <div class="grid g2" style="margin-bottom:12px">
+      <a href="#" class="mw-wait w1" data-act="mwcMode" data-v="awaitScore"><span>⏳</span><div><b>${WS.length}</b><small>اختبروا وبانتظار درجاتهم</small></div></a>
+      <a href="#" class="mw-wait w2" data-act="mwcMode" data-v="awaitTest"><span>📅</span><div><b>${WT.length}</b><small>مسجّلون وبانتظار الاختبار${WT.filter(p => !p.mawhiba?.testDate).length ? ` · ${WT.filter(p => !p.mawhiba?.testDate).length} بدون موعد` : ''}</small></div></a>
+    </div>
     ${legend}
-    <div class="row no-print" style="gap:6px;margin:14px 0"><button class="chip ${mode === 'classes' ? 'on' : ''}" data-act="mwcMode" data-v="classes">🏫 الفصول</button><button class="chip ${mode === 'list' ? 'on' : ''}" data-act="mwcMode" data-v="list">📋 قائمة كل الدرجات</button></div>
-    ${!P.length ? '<div class="card empty">لا توجد درجات بعد. تُضاف الدرجة من «متابعة موهبة» أو يدخلها الطالب وولي الأمر بعد ظهور النتيجة، فيظهر الطالب هنا تلقائيًا.</div>'
+    <div class="row no-print" style="gap:6px;margin:14px 0"><button class="chip ${mode === 'classes' ? 'on' : ''}" data-act="mwcMode" data-v="classes">🏫 الفصول</button><button class="chip ${mode === 'list' ? 'on' : ''}" data-act="mwcMode" data-v="list">📋 قائمة كل الدرجات</button><button class="chip ${mode === 'awaitScore' ? 'on' : ''}" data-act="mwcMode" data-v="awaitScore">⏳ بانتظار الدرجة (${WS.length})</button><button class="chip ${mode === 'awaitTest' ? 'on' : ''}" data-act="mwcMode" data-v="awaitTest">📅 بانتظار الاختبار (${WT.length})</button></div>
+    ${mode === 'awaitScore' ? `<div class="card"><h3 style="margin-top:0">⏳ اختبروا وبانتظار درجاتهم</h3><p class="muted" style="margin-top:0;font-size:13px">مسجّلون في موهبة، ومرّ موعد اختبارهم (من نموذج التسجيل الذي عبّأه الطالب أو ولي الأمر أو المنسق)، ولم تُدخل درجتهم بعد. عند إدخال الدرجة ينتقل الطالب تلقائيًا إلى فصل صفّه.</p>${WS.length ? waitTable(WS, 'score') : '<div class="empty">لا يوجد طلاب بانتظار الدرجة.</div>'}</div>`
+      : mode === 'awaitTest' ? `<div class="card"><h3 style="margin-top:0">📅 مسجّلون وبانتظار الاختبار</h3><p class="muted" style="margin-top:0;font-size:13px">عليهم علامة «مسجّل في موهبة» وليس لهم درجة، وموعد اختبارهم لم يأتِ بعد أو لم يُحدَّد. الموعد يُؤخذ من نموذج التسجيل الذي يعبّئه ولي الأمر أو الطالب.</p>${WT.length ? waitTable(WT, 'test') : '<div class="empty">لا يوجد طلاب بانتظار الاختبار.</div>'}</div>`
+      : !P.length && !WS.length && !WT.length ? '<div class="card empty">لا توجد درجات بعد. تُضاف الدرجة من «متابعة موهبة» أو يدخلها الطالب وولي الأمر بعد ظهور النتيجة، فيظهر الطالب هنا تلقائيًا.</div>'
       : mode === 'list' ? `<div class="card">${roster(top, true)}</div>`
       : `<div class="mw-classes">${MW_CLASSES.map(([st, gr, name]) => {
         const L = P.filter(p => p.stage === st && p.grade === gr).sort((a, b) => b.mawhiba.score - a.mawhiba.score);
-        return `<div class="mw-class ${L.length ? '' : 'empty'}">
+        const ws = WS.filter(p => p.stage === st && p.grade === gr), wt = WT.filter(p => p.stage === st && p.grade === gr);
+        const pend = ws.length || wt.length ? `<div class="mw-pend">${ws.length ? `<div><b>⏳ بانتظار الدرجة (${ws.length}):</b> ${ws.map(p => `<a href="#" data-act="mtEdit" data-id="${p.id}">${esc(p.name.split(' ').slice(0, 2).join(' '))}</a>`).join('، ')}</div>` : ''}${wt.length ? `<div><b>📅 بانتظار الاختبار (${wt.length}):</b> ${wt.map(p => `<a href="#" data-act="mtEdit" data-id="${p.id}">${esc(p.name.split(' ').slice(0, 2).join(' '))}</a>`).join('، ')}</div>` : ''}</div>` : '';
+        return `<div class="mw-class ${L.length || pend ? '' : 'empty'}">
           <div class="mw-chead"><div class="mw-door">🏫</div><div><h3>${name}</h3><small>${STAGES[st].name} — الصف ${gr}${st === 'primary' && gr === 'الثالث' ? ' · ترشيح داخلي' : ''}</small></div><span class="sp"></span><div class="mw-count"><b>${L.length}</b><small>طالب</small></div></div>
           ${L.length ? `<div class="mw-dist">${dist(L).filter(x => x.n).map(x => `<span style="--bc:${x.b.c};flex:${x.n}" title="${esc(x.b.t)}: ${x.n}">${x.n}</span>`).join('')}</div>
-            <p class="muted" style="font-size:12.5px;margin:6px 0">المتوسط <b>${avg(L)}</b> · ${dist(L).filter(x => x.n).map(x => `${esc(x.b.t)} ${x.n}`).join(' · ')}</p>${roster(L)}` : '<p class="muted" style="margin:10px 0 0">لا يوجد طلاب بدرجات في هذا الصف بعد.</p>'}
+            <p class="muted" style="font-size:12.5px;margin:6px 0">المتوسط <b>${avg(L)}</b> · ${dist(L).filter(x => x.n).map(x => `${esc(x.b.t)} ${x.n}`).join(' · ')}</p>${roster(L)}` : '<p class="muted" style="margin:10px 0 0">لا يوجد طلاب بدرجات في هذا الصف بعد.</p>'}${pend}
         </div>`; }).join('')}</div>`}`;
   }
 
