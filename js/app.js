@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=43';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=43';
-import { createMock, mockTotal } from './mock.js?v=43';
-import { createCompetitions } from './competitions.js?v=43';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=43';
-import { db, initDB, uid } from './db.js?v=43';
-import { createAssistant } from './assistant.js?v=43';
-import { createQBank } from './qbank.js?v=43';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=43';
-import { createWhatsApp } from './whatsapp.js?v=43';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=43';
-import { buildReport } from './report.js?v=43';
-import { createAchievements } from './achievements.js?v=43';
-import { createChallenges } from './challenges.js?v=43';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=43';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=44';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=44';
+import { createMock, mockTotal } from './mock.js?v=44';
+import { createCompetitions } from './competitions.js?v=44';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=44';
+import { db, initDB, uid } from './db.js?v=44';
+import { createAssistant } from './assistant.js?v=44';
+import { createQBank } from './qbank.js?v=44';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=44';
+import { createWhatsApp } from './whatsapp.js?v=44';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=44';
+import { buildReport } from './report.js?v=44';
+import { createAchievements } from './achievements.js?v=44';
+import { createChallenges } from './challenges.js?v=44';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=44';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -98,11 +98,11 @@ async function loadAll() {
   if (S.role === 'parent' || S.role === 'student') {
     const d = await db.loadStudent(S.user.id);
     S.allResults = d ? d.results : [];
-    const curAll = S.allResults.filter(isCur);
+    const curAll = S.allResults.filter(r => isCur(r) && r.kind !== 'home');
     S.students = d ? [d.student] : []; S.results = curAll.filter(r => r.status !== 'pending'); S.nominations = d ? d.nominations.filter(isCur) : [];
     S.achievements = d ? (d.achievements || []) : [];
     S.compNoms = d ? (d.comps || []) : [];
-    S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults.filter(r => r.status !== 'pending')), achievements: S.achievements, testedCount: curAll.filter(r => r.kind !== 'mock').length, pending: curAll.some(r => r.status === 'pending'), eligible: isEligible(d.student) }] : [];
+    S.profiles = d ? [{ ...profileFromOwn(d.student, S.results, S.nominations), history: historyOf(d.student.id, S.allResults.filter(r => r.status !== 'pending' && r.kind !== 'home')), achievements: S.achievements, testedCount: curAll.filter(r => r.kind !== 'mock').length, pending: curAll.some(r => r.status === 'pending'), eligible: isEligible(d.student) }] : [];
     if (d) await mk.loadMine(S.profiles[0]);
     return;
   }
@@ -116,7 +116,7 @@ async function loadAll() {
   S.students = S.students.filter(isEligible);
   await gradePending();
   S.pendingAll = S.allResults.filter(r => r.status === 'pending');
-  S.results = S.allResults.filter(r => isCur(r) && r.status !== 'pending'); S.nominations = S.allNominations.filter(isCur);
+  S.results = S.allResults.filter(r => isCur(r) && r.status !== 'pending' && r.kind !== 'home'); S.nominations = S.allNominations.filter(isCur);
   try { S.achievements = await db.listAchievements(); } catch (e) { console.warn('achievements', e); S.achievements = []; }
   S.profiles = buildProfiles(S.students, S.results, S.nominations).map(p => ({ ...p, history: historyOf(p.id, S.allResults), achievements: S.achievements.filter(a => a.studentId === p.id) }));
   if (S.role === 'coordinator') {
@@ -862,10 +862,11 @@ function viewStudent() {
   if (S.quiz) return viewQuiz();
   if (!p.eligible) return outOfScope(p);
   const tIn = isInternalOnly(p) && S.tab !== 'mawhiba' ? internalNote('student', true) : '';
-  const t0 = tabs([['test', 'الاختبار التجريبي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['mawhiba', 'اختبار موهبة'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
+  const t0 = tabs([['test', 'الاختبار التجريبي'], ['home', 'اختبار محاكي منزلي'], ['booking', 'الاختبار المدرسي'], ['result', 'نتيجتي'], ['practice', 'تدريب حر'], ['challenge', 'التحدي الأسبوعي'], ['achieve', 'ملف إنجازي'], ['mawhiba', 'اختبار موهبة'], ['comps', 'المسابقات'], ['guide', 'دليل موهبة']]);
   const t = t0 + tIn;
   if (S.tab === 'mawhiba') return t + (isInternalOnly(p) ? internalNote('student') : mt.card(p, 'student')) + cp.myNoms(p, 'student');
   if (S.tab === 'booking') return t + mk.studentView(p, 'student');
+  if (S.tab === 'home') return t + viewHome(p);
   if (S.tab === 'comps') return t + cp.view('student', p);
   if (S.tab === 'achieve') return t + ach.listHTML(p.id, p.achievements, { canAdd: true }) + studentProgramsHTML(p, esc);
   if (S.tab === 'challenge') return t + ch.studentView(p);
@@ -903,6 +904,86 @@ function startQuiz() {
   if (qs.length < AB_KEYS.length * PER_AXIS) return toast('أسئلة الاختبار غير متاحة الآن. أبلغ منسق الموهوبين.');
   S.quiz = { level, stage: p.stage, qs, idx: 0, ans: {}, end: Date.now() + TEST_MINUTES[level] * 60000, start: Date.now() };
   render(); tick();
+}
+// ---------------- الاختبار المحاكي المنزلي ----------------
+// يتكرر بلا حد، وكل مرة اختبار مختلف من أسئلة التدريب (التي تصل للطالب بإجاباتها فيُصحَّح فورًا)،
+// بنفس شكل مقياس موهبة: 4 أقسام بالترتيب، لكل قسم وقته، ولا رجوع لقسم سابق. وبين كل محاولتين ساعتان.
+// لا تدخل نتائجه في الترشيح أو التصنيف، فهي للتطوير الذاتي.
+const HOME_GAP_MS = 2 * 60 * 60 * 1000;
+const homeAttempts = p => (S.allResults || []).filter(r => r.kind === 'home' && r.studentId === p.id).sort((a, b) => (a.at || '').localeCompare(b.at || ''));
+const homeNext = p => { const L = homeAttempts(p), last = L[L.length - 1]; return last?.at ? new Date(last.at).getTime() + HOME_GAP_MS : 0; };
+function homeGrade(r) {
+  const ids = r.qids || [], P = S.practicePub || [], M = {}; P.forEach(q => { M[q.id] = q; });
+  const by = {}, wrong = []; let ok = 0, n = 0;
+  ids.forEach(id => { const q = M[id] || qById(id); if (!q?.o) return; n++; const good = r.picks?.[id] === q.o[0]; if (good) ok++; else wrong.push(q);
+    by[q.a] = by[q.a] || [0, 0]; by[q.a][1]++; if (good) by[q.a][0]++; });
+  const scores = {}; AB_KEYS.forEach(a => { scores[a] = by[a] ? Math.round(by[a][0] / by[a][1] * 100) : 0; });
+  return { total: n ? Math.round(ok / n * 100) : (r.total ?? 0), scores, wrong, ok, n };
+}
+function drawHome(p, level) {
+  const seen = new Map(); homeAttempts(p).forEach((r, i) => (r.qids || []).forEach(id => seen.set(id, i + 1)));
+  const pool = (S.practicePub || []).filter(q => q.level === level && q.o);
+  const out = [];
+  AB_KEYS.forEach(a => {
+    const A = pool.filter(q => q.a === a), per = MOCK.perAxis;
+    const easy = Math.max(1, Math.round(per / 4)), med = Math.ceil((per - easy) / 2);
+    // الأفضلية للأسئلة التي لم تظهر للطالب، ثم الأقدم ظهورًا
+    const rank = list => shuffle(list).sort((x, y) => (seen.get(x.id) || 0) - (seen.get(y.id) || 0));
+    const picked = [];
+    [[1, easy], [2, med], [3, per - easy - med]].forEach(([d, k]) => rank(A.filter(q => q.d === d)).slice(0, k).forEach(q => picked.push(q)));
+    rank(A.filter(q => !picked.includes(q))).slice(0, per - picked.length).forEach(q => picked.push(q));
+    out.push(...picked.slice(0, per).sort((x, y) => x.d - y.d));
+  });
+  return out;
+}
+function startHome() {
+  const p = prof(S.user.id), level = levelOf(p.stage, p.grade);
+  const key = 'kashaf_home_' + p.id; let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { /* */ }
+  const M = {}; (S.practicePub || []).forEach(q => { M[q.id] = q; });
+  let qs;
+  if (saved?.qids?.every(id => M[id])) qs = saved.qids.map((id, i) => ({ ...M[id], opts: saved.opts[i] }));
+  else {
+    if (Date.now() < homeNext(p)) return toast('لم يحن موعد المحاولة التالية بعد.');
+    qs = drawHome(p, level).map(q => ({ ...q, opts: shuffle(q.o) }));
+  }
+  if (qs.length < AB_KEYS.length * 3) return toast('أسئلة التدريب غير كافية لهذا المستوى الآن. أبلغ منسق الموهوبين.');
+  const secs = AB_KEYS.map(a => qs.map((q, i) => q.a === a ? i : -1).filter(i => i >= 0)).filter(x => x.length);
+  const sec = saved?.sec || 0;
+  S.quiz = { mock: true, home: true, key, level, stage: p.stage, qs, secs, sec, idx: secs[sec][0], ans: saved?.ans || {}, end: saved?.end || Date.now() + MOCK.sectionMinutes * 60000, start: saved?.start || Date.now() };
+  saveMock(); render(); tick();
+}
+function homeSummary(p) {
+  const G = homeAttempts(p).map(r => homeGrade(r)); if (!G.length) return '';
+  const best = Math.max(...G.map(g => g.total)), last = G[G.length - 1], d = last.total - G[0].total;
+  return `<div class="card hm-par"><span style="font-size:30px">🏠</span><div><b>الاختبار المحاكي المنزلي</b><small>أدّى ابنك ${G.length} محاولة · أفضل نتيجة ${best}% · آخر نتيجة ${last.total}%${G.length > 1 ? ` · التطوّر ${d >= 0 ? '+' : ''}${d}%` : ''}</small></div></div>`;
+}
+function viewHome(p) {
+  const L = homeAttempts(p), G = L.map(r => ({ r, g: homeGrade(r) })), next = homeNext(p), wait = next - Date.now();
+  let resume = null; try { resume = JSON.parse(localStorage.getItem('kashaf_home_' + p.id) || 'null'); } catch (e) { /* */ }
+  const best = G.length ? Math.max(...G.map(x => x.g.total)) : null, last = G[G.length - 1], first = G[0];
+  const hh = ms => { const m = Math.ceil(ms / 60000), H = Math.floor(m / 60), r = m % 60, hs = H === 1 ? 'ساعة' : H === 2 ? 'ساعتين' : H + ' ساعات';
+    return H ? hs + (r ? ' و' + r + ' دقيقة' : '') : m + ' دقيقة'; };
+  const action = resume ? `<button class="btn big gold" data-act="startHome">▶ أكمل اختبارك الحالي</button>`
+    : wait > 0 ? `<div class="hm-wait"><div class="hm-clock">⏳</div><div><b>المحاولة التالية بعد ${hh(wait)}</b><small>الساعة ${new Date(next).toLocaleTimeString('ar-SA', { hour: 'numeric', minute: '2-digit' })} — راجع أخطاءك في الانتظار لتتحسن نتيجتك القادمة.</small></div></div>`
+    : `<button class="btn big gold" data-act="startHome">🚀 ابدأ ${G.length ? 'اختبارًا جديدًا' : 'أول اختبار'}</button>`;
+  const trend = G.length > 1 ? `<div class="hm-trend">${G.slice(-12).map(({ r, g }, i, A) => `<div title="${esc(r.date || '')}"><span style="height:${Math.max(6, g.total)}%" class="${i === A.length - 1 ? 'last' : ''}"></span><b>${g.total}%</b><small>${G.length - A.length + i + 1}</small></div>`).join('')}</div>` : '';
+  return `<div class="card hm-hero" style="max-width:900px;margin:0 auto 16px">
+      <div class="row" style="align-items:flex-start;gap:16px;flex-wrap:wrap"><div style="font-size:50px">🏠</div><div style="flex:1;min-width:240px">
+      <h1 style="margin:0 0 6px">الاختبار المحاكي المنزلي</h1>
+      <p style="margin:0 0 8px">اختبار يحاكي <b>مقياس موهبة</b> تمامًا: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> (${AB_KEYS.map(a => ABILITIES[a].short).join('، ')})، لكل قسم <b>${MOCK.sectionMinutes} دقائق</b>، ولا رجوع إلى قسم سابق.</p>
+      <ul class="hm-rules"><li>🔁 تختبر في البيت <b>أكثر من مرة</b> لتطوّر نفسك، و<b>كل مرة اختبار مختلف</b>.</li><li>⏱ بين كل اختبار والذي بعده <b>ساعتان</b>.</li><li>📊 تظهر نتيجتك فورًا مع مراجعة أخطائك، ولا تدخل في الترشيح الرسمي.</li></ul>
+      ${action}</div></div></div>
+    ${G.length ? `<div class="grid g4" style="max-width:900px;margin:0 auto 16px">
+      <div class="kpi"><div class="v">${G.length}</div><div class="l">محاولة</div></div>
+      <div class="kpi g"><div class="v">${best}%</div><div class="l">أفضل نتيجة</div></div>
+      <div class="kpi b"><div class="v">${last.g.total}%</div><div class="l">آخر نتيجة</div></div>
+      <div class="kpi y"><div class="v">${G.length > 1 ? (last.g.total - first.g.total >= 0 ? '+' : '') + (last.g.total - first.g.total) + '%' : '—'}</div><div class="l">تطوّرك منذ أول محاولة</div></div></div>
+    <div class="grid g2" style="max-width:900px;margin:0 auto 16px">
+      <div class="card"><h3 style="margin-top:0">📈 مسار تطوّرك</h3>${trend || '<p class="muted">بعد المحاولة الثانية يظهر هنا مسار تطوّرك.</p>'}</div>
+      <div class="card"><h3 style="margin-top:0">آخر محاولة — ${esc(last.r.date || '')}</h3>${abilityBars(last.g.scores, `${last.g.ok} إجابة صحيحة من ${last.g.n}`)}</div></div>
+    <div style="max-width:900px;margin:0 auto">${last.g.wrong.length ? `<div class="card"><h3>📝 راجع أخطاء آخر محاولة (${last.g.wrong.length})</h3>
+      ${last.g.wrong.map(q => `<details><summary>${esc(q.q)}</summary><p style="margin:8px 0 4px">إجابتك: <span style="color:var(--r)">${esc(last.r.picks?.[q.id] || 'لم تُجب')}</span> — الصحيحة: <b style="color:var(--g)">${esc(q.o[0])}</b></p>${qImg(q)}${q.why ? `<p class="muted" style="margin:0">💡 ${esc(q.why)}</p>` : ''}</details>`).join('')}</div>` : '<div class="card"><h3>🏆 أجبت عن كل أسئلة آخر محاولة إجابة صحيحة!</h3></div>'}</div>` : ''}`;
 }
 // الاختبار المحاكي: أقسام بالترتيب، لكل قسم وقته، ولا رجوع لقسم سابق. يُحفظ التقدم محليًا تحسبًا لانقطاع الصفحة
 function startMock(sid) {
@@ -962,7 +1043,7 @@ function viewMock() {
   const left = Math.max(0, Q.end - Date.now()), tTxt = `${Math.floor(left / 60000)}:${String(Math.floor(left % 60000 / 1000)).padStart(2, '0')}`;
   return `<div class="quiz mock"><div class="secbar">${Q.secs.map((x, i) => `<span class="${i < Q.sec ? 'done' : i === Q.sec ? 'cur' : ''}">${i + 1}. ${ABILITIES[Q.qs[x[0]].a].short}</span>`).join('')}</div>
     <div class="card">
-    <div class="qhead"><span>🏫 الاختبار المحاكي · القسم ${Q.sec + 1} من ${Q.secs.length}: <b>${ABILITIES[a].name}</b> · السؤال ${pos + 1} من ${cur.length}</span><span>⏱ <span class="timer ${left < 60000 ? 'low' : ''}" id="timer">${tTxt}</span></span></div>
+    <div class="qhead"><span>${Q.home ? '🏠 الاختبار المحاكي المنزلي' : '🏫 الاختبار المحاكي'} · القسم ${Q.sec + 1} من ${Q.secs.length}: <b>${ABILITIES[a].name}</b> · السؤال ${pos + 1} من ${cur.length}</span><span>⏱ <span class="timer ${left < 60000 ? 'low' : ''}" id="timer">${tTxt}</span></span></div>
     ${bar(answered / cur.length * 100)}
     ${qMedia(q)}<div class="qtext">${esc(q.q)}</div>${qImg(q)}
     ${q.opts.map(o => `<button class="opt ${Q.ans[q.id] === o ? 'sel' : ''}" data-act="answer" data-v="${esc(o)}">${esc(o)}</button>`).join('')}
@@ -981,11 +1062,13 @@ async function finishQuiz(auto, msg) {
   // يُرسل اختيارات الطالب فقط، ويُصحَّح الاختبار لاحقًا في متصفح الطاقم
   const picks = {}; Q.qs.forEach(q => { if (Q.ans[q.id]) picks[q.id] = Q.ans[q.id]; });
   const rec = { studentId: S.user.id, stage: Q.stage, level: Q.level, year: curYear(), status: 'pending', qids: Q.qs.map(q => q.id), picks, date: new Date().toISOString().slice(0, 10), durationSec: Math.round((Date.now() - Q.start) / 1000) };
-  if (Q.mock) Object.assign(rec, { id: 'mock_' + Q.sid, kind: 'mock', sessionId: Q.sid });
+  if (Q.home) Object.assign(rec, { id: 'home_' + Date.now(), kind: 'home', at: new Date().toISOString() });
+  else if (Q.mock) Object.assign(rec, { id: 'mock_' + Q.sid, kind: 'mock', sessionId: Q.sid });
   try { await db.addResult(rec); }
   catch (e) { console.error(e); if (Q.mock) Q.sec = Q.secs.length - 1; return toast('تعذر التسليم، تحقق من الاتصال ثم اضغط «تسليم» مرة أخرى'); }
   if (Q.mock) { try { localStorage.removeItem(Q.key); } catch (e) { /* */ } }
-  S.quiz = null; S.tab = Q.mock ? 'booking' : 'result'; await loadAll(); render();
+  S.quiz = null; S.tab = Q.home ? 'home' : Q.mock ? 'booking' : 'result'; await loadAll(); render();
+  if (Q.home) { const g = homeGrade(rec); toast(`${msg ? msg + ' — ' : ''}نتيجتك ${g.total}% ✓ المحاولة التالية بعد ساعتين`); return; }
   toast(msg || (auto ? 'انتهى الوقت وتم تسليم الاختبار' : 'تم تسليم الاختبار ✓'));
 }
 // تأكيد دون نوافذ المتصفح المنبثقة
@@ -1015,7 +1098,7 @@ function viewParent() {
   if (S.tab === 'comps') return t + cp.view('parent', p);
   if (S.tab === 'practice') return t + `<div class="hint" style="margin:0 0 14px">👨‍👦 جلسة تدريب يحلّها ابنك بجوارك: اطلب منه أن يشرح لك طريقة تفكيره قبل أن تظهر الإجابة. نتائج التدريب لا تُسجَّل ولا تؤثر في تقريره.</div>` + viewPractice(p);
   const ann = S.settings.announcement ? `<div class="hint" style="margin:0 0 14px">📢 ${esc(S.settings.announcement)}</div>` : '';
-  if (S.tab === 'report') return t + ann + cp.myNoms(p, 'parent') + `<div class="card">${profileHTML(p, false)}</div>
+  if (S.tab === 'report') return t + ann + homeSummary(p) + cp.myNoms(p, 'parent') + `<div class="card">${profileHTML(p, false)}</div>
     ${isInternalOnly(p) ? internalNote('parent') : mt.card(p, 'parent')}`;
   if (S.tab === 'nominate') {
     const mine = p.nominations.find(n => n.by === 'parent');
@@ -1112,7 +1195,7 @@ const A = {
     st.mawhiba = { registered: $('#pReg').checked, score: $('#pScore').value ? Number($('#pScore').value) : null };
     await db.updateStudentFields(st.id, { mawhiba: st.mawhiba }); await loadAll(); toast('تم الحفظ');
   },
-  startQuiz,
+  startQuiz, startHome,
   startPractice: el => startPractice(Number(el.dataset.v)),
   endPractice: () => { S.practice = null; render(); },
   practiceAnswer: el => { const P = S.practice, q = P.qs[P.idx]; if (P.picked) return; P.picked = el.dataset.v; if (P.picked === q.o[0]) P.score++; render(); },
