@@ -2,9 +2,9 @@
 // المنسق ينشئ جلسات (تاريخ ووقت وعدد قاعات)، والطالب أو ولي أمره يحجز مقعدًا.
 // كل قاعة 20 مقعدًا: يأخذ كل حاجز المقعد التالي، فإذا امتلأت القاعة انتقل الحاجز التالي إلى قاعة جديدة تلقائيًا.
 // لا يبدأ الاختبار المحاكي إلا عندما «يتيح» المنسق الجلسة، ولمن حجز فيها فقط، ومرة واحدة.
-import { SITE } from './config.js?v=40';
-import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=40';
-import { SEATS } from './db.js?v=40';
+import { SITE } from './config.js?v=41';
+import { STAGES, LEVELS, levelOf, MOCK, ABILITIES } from './data.js?v=41';
+import { SEATS } from './db.js?v=41';
 
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const fmtDate = d => { try { return new Date(d + 'T12:00:00').toLocaleDateString('ar-SA-u-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) { return d; } };
@@ -144,6 +144,7 @@ export function createMock(h) {
         <div class="tk-name">${esc(p.name)}<small>${esc((STAGES[p.stage]?.name || '') + ' — الصف ' + p.grade)} · رمز الدخول <span dir="ltr">${esc(p.code || '')}</span></small></div>
         ${(() => { const w = hallWhen(s, b.hall); return `<div class="tk-grid"><div><span>القاعة</span><b>${b.hall}</b></div><div><span>المقعد</span><b>${b.seatNo}</b></div>${w ? `<div><span>التاريخ</span><b class="sm">${esc(fmtDate(w.date))}</b></div><div><span>الوقت</span><b class="sm">${esc(fmtTime(w.time)) || '—'}</b></div>` : `<div class="tk-wait"><span>الموعد</span><b class="sm">⏳ يُحدَّد بعد اكتمال القاعة</b><small>في قاعتك الآن ${hallCount(s, b.hall)} من ${SEATS} طالبًا</small></div>`}</div>
         ${w?.place ? `<p class="tk-place">📍 ${esc(w.place)}</p>` : ''}`; })()}
+        <div class="mk-trial">📌 <b>تنويه:</b> هذا حجز <b>تجريبي</b> لاختبار محاكٍ يؤديه الطالب <b>داخل المدرسة</b> للتدريب على مقياس موهبة، وليس حجزًا لاختبار مقياس موهبة الرسمي.</div>
         <p class="tk-note">${hallWhen(s, b.hall) ? '' : 'سيعلن منسق الموهوبين موعد قاعتك عند اكتمالها، ويظهر هنا تلقائيًا. '}احضر قبل الموعد بعشر دقائق ومعك رمز الدخول والرقم السري. يبدأ الاختبار عندما يتيحه المنسق في القاعة: ${mockTotal()} سؤالًا في 4 أقسام، لكل قسم ${MOCK.sectionMinutes} دقائق.</p>
       </div></div>`;
   }
@@ -165,7 +166,7 @@ export function createMock(h) {
     });
     if (!booked.length) {
       html += `<div class="card center" style="max-width:720px;margin:0 auto 16px"><div style="font-size:42px">🎟️</div><h2>احجز مقعدك في الاختبار المحاكي</h2>
-        <p>اختبار في المدرسة يحاكي مقياس موهبة: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> مدتها <b>${mockMinutes()} دقيقة</b>. احجز مقعدك فتُخصَّص لك قاعة ومقعد تلقائيًا، ويُحدَّد موعد الاختبار عندما تكتمل قاعتك (${SEATS} طالبًا).</p></div>`;
+        <p>اختبار في المدرسة يحاكي مقياس موهبة: <b>${mockTotal()} سؤالًا</b> في <b>4 أقسام</b> مدتها <b>${mockMinutes()} دقيقة</b>. احجز مقعدك فتُخصَّص لك قاعة ومقعد تلقائيًا، ويُحدَّد موعد الاختبار عندما تكتمل قاعتك (${SEATS} طالبًا).</p><div class="mk-trial">📌 <b>تنويه:</b> هذا حجز <b>تجريبي</b> لاختبار محاكٍ يؤديه الطالب <b>داخل المدرسة</b> للتدريب على مقياس موهبة، وليس حجزًا لاختبار مقياس موهبة الرسمي.</div></div>`;
       html += upcoming.length ? `<div class="grid g2" style="max-width:900px;margin:auto">${upcoming.map(s => {
         const left = cap(s) - (s.booked || 0);
         return `<div class="card"><h3 style="margin:0 0 4px">${esc(s.title || 'الاختبار المحاكي')}</h3>
