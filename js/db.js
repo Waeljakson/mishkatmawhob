@@ -8,7 +8,7 @@ export const SEATS = 20; // مقاعد كل قاعة
 //   logins/{sha256(code:pin)}       ← { key } للدخول برمز الطالب والرقم السري (قراءة مباشرة فقط، دون استعراض)
 //   staff/{email}                   ← المعلمون المسموح لهم (يضيفهم المنسق)
 //   settings/main                   ← مواعيد موهبة والإعلان
-import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=44';
+import { FIREBASE_CONFIG, COORDINATOR_EMAILS, DEMO_PASSWORDS, FB_VERSION, RECAPTCHA_SITE_KEY } from './config.js?v=45';
 
 export const uid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join(''); };
 export async function loginHash(code, pin) {
@@ -73,6 +73,8 @@ const local = {
   async getAnswer(cid, key) { return L().answers[cid + '_' + key] || null; },
   // نسخ الطلاب من البنك: qpublic بلا إجابات (للاختبار)، وqpractice بالإجابات والشرح (للتدريب)
   async listPub(kind) { return Object.values(L()[kind]); },
+  async getBundle(id) { return (L().qbundle || {})[id] || null; },
+  async putBundle(id, data) { L().qbundle = L().qbundle || {}; L().qbundle[id] = data; save(); },
   async syncPub(ops) { ops.forEach(([kind, id, data]) => { if (data === null) delete L()[kind][id]; else L()[kind][id] = data; }); save(); },
   async updateResult(r, fields) { Object.assign(L().results[r.id], fields); save(); },
   // جلسات الاختبار المدرسي وحجوزاتها
@@ -128,7 +130,9 @@ async function makeFirebase() {
   const fs = F.getFirestore(app), auth = A.getAuth(app);
   await new Promise(res => { const u = A.onAuthStateChanged(auth, () => { u(); res(); }); });
   const doc = (...p) => F.doc(fs, ...p);
-  const all = async q => (await F.getDocs(q)).docs.map(d => ({ ...d.data(), id: d.id }));
+  // تنبيه عند تجاوز حد الاستخدام اليومي في الخطة المجانية
+  const flag = e => { if (e?.code === 'resource-exhausted' || /quota/i.test(e?.message || '')) window.dispatchEvent(new Event('kashaf-quota')); };
+  const all = async q => { try { return (await F.getDocs(q)).docs.map(d => ({ ...d.data(), id: d.id })); } catch (e) { flag(e); throw e; } };
   const emailOf = () => (auth.currentUser?.email || '').toLowerCase();
 
   async function roleOf() {
@@ -200,7 +204,7 @@ async function makeFirebase() {
       for (let i = 0; i < e.length; i += 450) { const b = F.writeBatch(fs); e.slice(i, i + 450).forEach(([id, rep]) => b.update(doc('students', id), { report: rep })); await b.commit(); }
     },
 
-    async getSettings() { const d = await F.getDoc(doc('settings', 'main')).catch(() => null); return d && d.exists() ? d.data() : {}; },
+    async getSettings() { const d = await F.getDoc(doc('settings', 'main')).catch(e => { flag(e); return null; }); return d && d.exists() ? d.data() : {}; },
     async saveSettings(s) { await F.setDoc(doc('settings', 'main'), s); },
     async listStaff() { return all(F.collection(fs, 'staff')); },
     async updateMany(map) {
@@ -218,6 +222,9 @@ async function makeFirebase() {
     async deleteChallenge(id) { const an = await all(F.collection(fs, 'challenges', id, 'answers')).catch(() => []); await batchWrite([...an.map(a => [doc('challenges', id, 'answers', a.id), null]), [doc('challenges', id), null]]); },
     async listAnswers() { return all(F.collectionGroup(fs, 'answers')); },
     async listPub(kind) { return all(F.collection(fs, kind)); },
+    // حزمة أسئلة كل مستوى في مستند واحد: قراءة واحدة بدل مئات القراءات
+    async getBundle(id) { try { const d = await F.getDoc(doc('qbundle', id)); return d.exists() ? d.data() : null; } catch (e) { flag(e); throw e; } },
+    async putBundle(id, data) { await F.setDoc(doc('qbundle', id), JSON.parse(JSON.stringify(data))); },
     async syncPub(ops) { await batchWrite(ops.map(([kind, id, data]) => [doc(kind, id), data === null ? null : JSON.parse(JSON.stringify(data))])); },
     async listSessions() { return all(F.collection(fs, 'sessions')); },
     async putSession(x) { x.id = x.id || uid(); await F.setDoc(doc('sessions', x.id), JSON.parse(JSON.stringify(x)), { merge: true }); },

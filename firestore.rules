@@ -18,6 +18,7 @@ service cloud.firestore {
     }
     // نسخ الطلاب: أسئلة الاختبار بلا إجابات، وأسئلة التدريب (منفصلة عن أسئلة الاختبار)
     match /qpublic/{qid} { allow read: if true; allow write: if isCoord() || isReviewer(); }
+    match /qbundle/{bid} { allow read: if true; allow write: if isCoord() || isReviewer(); }
     match /qpractice/{qid} { allow read: if true; allow write: if isCoord() || isReviewer(); }
     // مواعيد الاختبار المحاكي المدرسي: كل قاعة 20 مقعدًا، والحجز يأخذ المقعد التالي فقط ولا يتجاوز السعة
     match /sessions/{sid} {

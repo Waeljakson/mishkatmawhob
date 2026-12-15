@@ -1,7 +1,7 @@
 // ===================== بنك الأسئلة: الإدارة والمراجعة =====================
 // المنسق: صلاحيات كاملة. المعلم «مراجع الأسئلة»: يضيف ويقترح تعديلات ويعتمد أو يعيد للتعديل.
 // لا يدخل الاختبارات إلا السؤال «المعتمد».
-import { ABILITIES, LEVELS, BANK } from './data.js?v=44';
+import { ABILITIES, LEVELS, BANK } from './data.js?v=45';
 
 export const QSTATUS = {
   active: { t: 'معتمد', cls: 'b-strong' },
@@ -52,9 +52,9 @@ export function createQBank(h) {
     if (!Q.length) return `<h1>بنك الأسئلة</h1>${S.qbError ? `<div class="elig no" style="margin-bottom:14px">تعذّر الوصول إلى بنك الأسئلة في قاعدة البيانات. أرسل هذه الرسالة للدعم الفني:<br><code style="direction:ltr;display:block;text-align:left">${esc(S.qbError)}</code></div>` : ''}
       <div class="card center" style="max-width:640px;margin:auto"><div style="font-size:44px">🗂️</div>
       <p class="muted" style="font-size:12px;direction:ltr">mode: ${h.db.mode} · v${h.ver || ''}</p>
-      <p>تعمل الاختبارات حاليًا على البنك الأساسي المرفق بالمنصة (<b>${staticCount()} سؤالًا</b>).</p>
-      ${isCoord() ? `<p class="muted">لتتمكن أنت والمراجعون من تعديل الأسئلة وإضافة الجديد، انقل البنك إلى قاعدة البيانات مرة واحدة.</p>
-        <button class="btn big" data-act="qbMigrate">نقل البنك إلى قاعدة البيانات</button>` : '<p class="muted">سيتاح لك التعديل بعد أن ينقل المنسق البنك إلى قاعدة البيانات.</p>'}</div>`;
+      <p>لم تصل أسئلة البنك من قاعدة البيانات.</p>
+      ${isCoord() ? `<p class="muted">إذا كان البنك فارغًا فعلًا، استورد حقائب الأسئلة (ملفات JSON) أو أضف الأسئلة يدويًا.</p>
+        <div class="row" style="justify-content:center;gap:8px"><button class="btn big" data-act="qbImport">📥 استيراد حقيبة</button><button class="btn ghost" data-act="qbNew">+ إضافة سؤال</button><input type="file" id="qbFile" accept=".json,application/json" hidden></div>` : '<p class="muted">لا توجد أسئلة بعد.</p>'}</div>`;
     const f = S.form;
     let list = Q;
     if (f.qbLevel) list = list.filter(q => q.level === f.qbLevel);
@@ -162,7 +162,7 @@ export function createQBank(h) {
       q.history = [...(old.history || []), { by: who(), at: now(), action: 'تعديل وإعادة إرسال للمراجعة', note }];
     }
     q.updatedAt = now(); q.updatedBy = who();
-    await h.db.putQuestion(q); await h.db.syncPub(pubOps(q)); h.closeModal(); await h.reload(); h.toast(mode === 'publish' ? 'تم الحفظ والنشر' : 'أُرسل السؤال للمراجعة');
+    await h.db.putQuestion(q); touch(q); await publish([q.level]); h.closeModal(); await h.reload(); h.toast(mode === 'publish' ? 'تم الحفظ والنشر' : 'أُرسل السؤال للمراجعة');
   }
 
   async function decide(id, approve) {
@@ -175,7 +175,7 @@ export function createQBank(h) {
     } else q.status = approve ? 'active' : 'returned';
     q.history = [...(q.history || []), { by: who(), at: now(), action: approve ? 'اعتماد' : 'إعادة للتعديل', note }];
     q.updatedAt = now(); q.updatedBy = who();
-    await h.db.putQuestion(q); await h.db.syncPub(pubOps(q)); h.closeModal(); await h.reload(); h.toast(approve ? 'تم اعتماد السؤال' : 'أُعيد السؤال للتعديل');
+    await h.db.putQuestion(q); touch(q); await publish([q.level]); h.closeModal(); await h.reload(); h.toast(approve ? 'تم اعتماد السؤال' : 'أُعيد السؤال للتعديل');
   }
 
   // استيراد حقيبة أسئلة: ملف JSON (format: kashaf-bank) يُعدّه المنسق. يتجاهل المكرر، ويوزع الأسئلة نصفين بين الاختبار والتدريب
@@ -207,8 +207,7 @@ export function createQBank(h) {
     assignPools(arr);
     try {
       for (let i = 0; i < arr.length; i += 150) await h.db.putQuestions(arr.slice(i, i + 150));
-      const ops = arr.flatMap(q => pubOps(q));
-      for (let i = 0; i < ops.length; i += 300) await h.db.syncPub(ops.slice(i, i + 300));
+      arr.forEach(q => touch(q)); await publish([...new Set(arr.map(q => q.level))]);
       pendingImport = null; h.closeModal(); await h.reload(); h.toast(`تم استيراد ${arr.length} سؤالًا ✓`);
     } catch (e) { console.error(e); el.disabled = false; el.textContent = 'إعادة المحاولة'; h.toast('تعذر الاستيراد: ' + (e.message || e)); }
   }
@@ -234,25 +233,38 @@ export function createQBank(h) {
     qbArchive: async el => {
       const q = { ...S.questions.find(x => x.id === el.dataset.id), status: el.dataset.v, updatedAt: now(), updatedBy: who() };
       q.history = [...(q.history || []), { by: who(), at: now(), action: el.dataset.v === 'archived' ? 'أرشفة' : 'استعادة' }];
-      await h.db.putQuestion(q); await h.db.syncPub(pubOps(q)); h.closeModal(); await h.reload(); h.toast('تم');
+      await h.db.putQuestion(q); touch(q); await publish([q.level]); h.closeModal(); await h.reload(); h.toast('تم');
     },
     qbDelete: async el => {
       if (el.dataset.sure !== '1') { el.dataset.sure = '1'; el.textContent = 'اضغط مرة أخرى للتأكيد'; return; }
-      await h.db.deleteQuestion(el.dataset.id); await h.db.syncPub(pubOps({ id: el.dataset.id }, true)); h.closeModal(); await h.reload(); h.toast('تم حذف السؤال');
+      const dq = (S.questions || []).find(x => x.id === el.dataset.id); await h.db.deleteQuestion(el.dataset.id); if (dq) { touch(dq, true); await publish([dq.level]); } h.closeModal(); await h.reload(); h.toast('تم حذف السؤال');
     },
     qbResync: async el => { el.disabled = true; el.textContent = 'جارٍ النشر…'; await syncAll(); el.disabled = false; el.textContent = '🔄 إعادة النشر للطلاب'; h.toast('أُعيد نشر الأسئلة للطلاب'); },
     qbFilterReview: () => { S.form.qbStatus = 'review'; h.render(); },
     qbMore: () => { S.form.qbMore = true; h.render(); },
   };
   // مزامنة كاملة: توزيع الاستخدام للأسئلة التي ليس لها توزيع، ثم إعادة بناء نسخ الطلاب وحذف الزائد
+  // النشر للطلاب: حزمة لكل مستوى (أسئلة الاختبار بلا إجابات + أسئلة التدريب) في مستند واحد، ورقم إصدار للتخزين المؤقت
+  function bundleOf(level, Q) {
+    const L = Q.filter(q => q.level === level);
+    return { level, test: L.map(q => pubOps(q)[0][2]).filter(Boolean), practice: L.map(q => pubOps(q)[1][2]).filter(Boolean) };
+  }
+  async function publish(levels) {
+    const Q = S.questions || [], ver = Date.now();
+    for (const lv of levels) await h.db.putBundle(lv, { ...bundleOf(lv, Q), ver });
+    await h.db.putBundle('meta', { ver });
+    h.cacheQuestions?.(ver);
+  }
+  function touch(q, remove) {
+    S.questions = S.questions || [];
+    const i = S.questions.findIndex(x => x.id === q.id);
+    if (remove) { if (i >= 0) S.questions.splice(i, 1); } else if (i >= 0) S.questions[i] = q; else S.questions.push(q);
+  }
   async function syncAll() {
     const Q = S.questions || [];
     const changed = assignPools(Q);
     if (changed.length) await h.db.putQuestions(changed);
-    const ids = new Set(Q.map(q => q.id));
-    const extra = [];
-    for (const kind of ['qpublic', 'qpractice']) { try { (await h.db.listPub(kind)).filter(x => !ids.has(x.id)).forEach(x => extra.push([kind, x.id, null])); } catch (e) { /* */ } }
-    await h.db.syncPub([...Q.flatMap(q => pubOps(q)), ...extra]);
+    await publish(Object.keys(LEVELS));
   }
   return { view, save, actions, canUse, migrate, syncAll, importPreview, filterIds: ['qbLevel', 'qbAxis', 'qbD', 'qbStatus'] };
 }

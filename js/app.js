@@ -1,19 +1,19 @@
 // ===================== كشّاف الموهوبين — التطبيق =====================
-import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=44';
-import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=44';
-import { createMock, mockTotal } from './mock.js?v=44';
-import { createCompetitions } from './competitions.js?v=44';
-import { createMawhibaTrack } from './mawhibaTrack.js?v=44';
-import { db, initDB, uid } from './db.js?v=44';
-import { createAssistant } from './assistant.js?v=44';
-import { createQBank } from './qbank.js?v=44';
-import { parseNoorFile, summary as noorSummary } from './noor.js?v=44';
-import { createWhatsApp } from './whatsapp.js?v=44';
-import { createPrograms, studentProgramsHTML } from './programs.js?v=44';
-import { buildReport } from './report.js?v=44';
-import { createAchievements } from './achievements.js?v=44';
-import { createChallenges } from './challenges.js?v=44';
-import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=44';
+import { SITE, DEMO_PASSWORDS, APP_VERSION } from './config.js?v=45';
+import { STAGES, ABILITIES, BANK, TEST_MINUTES, LEVELS, levelOf, PER_AXIS, TALENT_DOMAINS, TEACHER_TRAITS, PARENT_TRAITS, TRAIT_SCALE, MAWHIBA, PARENT_GUIDE, isEligible, SCOPE_TEXT, MOCK, isInternalOnly, INTERNAL_NOTE } from './data.js?v=45';
+import { createMock, mockTotal } from './mock.js?v=45';
+import { createCompetitions } from './competitions.js?v=45';
+import { createMawhibaTrack } from './mawhibaTrack.js?v=45';
+import { db, initDB, uid } from './db.js?v=45';
+import { createAssistant } from './assistant.js?v=45';
+import { createQBank } from './qbank.js?v=45';
+import { parseNoorFile, summary as noorSummary } from './noor.js?v=45';
+import { createWhatsApp } from './whatsapp.js?v=45';
+import { createPrograms, studentProgramsHTML } from './programs.js?v=45';
+import { buildReport } from './report.js?v=45';
+import { createAchievements } from './achievements.js?v=45';
+import { createChallenges } from './challenges.js?v=45';
+import { AB_KEYS, scoreTest, buildProfiles, CATEGORY, itemAnalysis, traitScore, demoData, makeCode, makePin, reportOf, profileFromOwn, drawTest, qById, resultLevel, setBank, getBank } from './analytics.js?v=45';
 
 const $ = s => document.querySelector(s);
 const app = $('#app');
@@ -55,19 +55,37 @@ async function loadQuestions() {
   try {
     if (S.role === 'coordinator' || S.role === 'teacher') {
       // الطاقم يقرأ البنك الكامل بالمفاتيح (لا يقرؤه الطلاب)
-      S.questions = await db.listQuestions(true);
+      // نسخة محفوظة في المتصفح تُستعمل ما دام البنك لم يتغير (رقم الإصدار في qbundle/meta) لتوفير القراءات
+      let cache = null; try { cache = JSON.parse(localStorage.getItem('kashaf_qcache') || 'null'); } catch (e) { /* */ }
+      const meta = await db.getBundle('meta').catch(() => null);
+      if (meta?.ver && cache?.ver === meta.ver && cache.list?.length) S.questions = cache.list;
+      else {
+        try { S.questions = await db.listQuestions(true); }
+        catch (e) { if (cache?.list?.length) { S.questions = cache.list; S.qbStale = true; } else throw e; }
+        if (meta?.ver && S.questions.length) cacheQuestions(meta.ver);
+      }
       S.qbError = null;
-      if (!S.questions.length && S.role === 'coordinator') { await qb.migrate(); S.questions = await db.listQuestions(true); }
-      if (S.role === 'coordinator' && S.questions.length && S.settings.pubSync !== 2) {
-        await qb.syncAll(); S.questions = await db.listQuestions(true);
-        S.settings = { ...S.settings, pubSync: 2 }; await db.saveSettings(S.settings);
+      if (!S.questions.length && S.role === 'coordinator' && db.mode === 'local') { await qb.migrate(); S.questions = await db.listQuestions(true); } // التجربة المحلية فقط
+      if (S.role === 'coordinator' && S.questions.length && S.settings.pubSync !== 3) {
+        await qb.syncAll();
+        S.settings = { ...S.settings, pubSync: 3 }; await db.saveSettings(S.settings);
       }
       setBank(S.questions.filter(q => q.status === 'active' && (q.pool || 'both') !== 'practice'), S.questions);
     }
     else if (S.role) {
       // الطالب وولي الأمر: أسئلة الاختبار بلا إجابات، وأسئلة التدريب منفصلة
       S.questions = null;
-      [S.testPub, S.practicePub] = await Promise.all([db.listPub('qpublic'), db.listPub('qpractice')]);
+      // حزم الأسئلة: قراءة واحدة لكل مستوى، وتُحفظ في المتصفح حتى يتغير البنك
+      const meta = await db.getBundle('meta').catch(() => null);
+      if (meta?.ver) {
+        let c = null; try { c = JSON.parse(localStorage.getItem('kashaf_qbundle') || 'null'); } catch (e) { /* */ }
+        if (c?.ver !== meta.ver) {
+          const B = await Promise.all(Object.keys(LEVELS).map(l => db.getBundle(l).catch(() => null)));
+          c = { ver: meta.ver, test: B.flatMap(b => b?.test || []), practice: B.flatMap(b => b?.practice || []) };
+          try { localStorage.setItem('kashaf_qbundle', JSON.stringify(c)); } catch (e) { /* */ }
+        }
+        S.testPub = c.test; S.practicePub = c.practice;
+      } else [S.testPub, S.practicePub] = await Promise.all([db.listPub('qpublic'), db.listPub('qpractice')]);
       if (!S.testPub.length && BANK.L1.length) { // تجربة محلية فقط
         const all = Object.entries(BANK).flatMap(([level, l]) => l.map(q => ({ ...q, level })));
         qb.assignPools(all.map(q => ({ ...q }))).forEach((q, i) => { all[i].pool = q.pool; });
@@ -81,6 +99,7 @@ async function loadQuestions() {
     if (S.role === 'coordinator' || S.role === 'teacher') S.qbError = (e.code || '') + ' ' + (e.message || e);
   }
 }
+function cacheQuestions(ver) { try { localStorage.setItem('kashaf_qcache', JSON.stringify({ ver, list: S.questions || [] })); } catch (e) { /* المساحة لا تكفي */ } }
 // العام الدراسي: النتائج والترشيحات تُحسب للعام الحالي فقط، والأعوام السابقة تظهر سجلًا في ملف الطالب
 function hijriYear() { try { return parseInt(new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { year: 'numeric' }).format(new Date()), 10) || 1448; } catch (e) { return 1448; } }
 const curYear = () => String(S.settings?.currentYear || hijriYear());
@@ -1249,7 +1268,7 @@ async function importData(d) {
   for (const n of arr(d.nominations)) await db.putNomination(n);
 }
 let assistant = null;
-const qb = createQBank({ ver: APP_VERSION, S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, uid });
+const qb = createQBank({ ver: APP_VERSION, S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), reload: async () => { await loadAll(); render(); }, uid, cacheQuestions: v => cacheQuestions(v) });
 Object.assign(A, qb.actions);
 const wa = createWhatsApp({ S, get db() { return db; }, esc, modal, closeModal, toast, render: () => render(), siteURL: () => location.origin + location.pathname });
 Object.assign(A, wa.actions);
@@ -1276,7 +1295,6 @@ async function checkVersion(auto) {
     const t = await fetch('js/config.js?x=' + Date.now(), { cache: 'no-store' }).then(r => r.text());
     const v = (t.match(/APP_VERSION = '(\d+)'/) || [])[1];
     if (!v || Number(v) <= Number(APP_VERSION)) return;
-    if (auto && !S.quiz && !document.querySelector('.modal')) { location.reload(); return; }
     if (document.getElementById('updBar')) return;
     const b = document.createElement('div'); b.id = 'updBar'; b.className = 'upd-bar no-print';
     b.innerHTML = `<span>✨ نُشر تحديث جديد للمنصة (إصدار ${v})</span><button>تحديث الآن</button>`;
@@ -1284,12 +1302,20 @@ async function checkVersion(auto) {
   } catch (e) { /* بدون اتصال */ }
 }
 setInterval(() => checkVersion(false), 5 * 60000);
+// تنبيه تجاوز حد الاستخدام اليومي المجاني في قاعدة البيانات
+window.addEventListener('kashaf-quota', () => {
+  if (document.getElementById('quotaBar')) return;
+  const b = document.createElement('div'); b.id = 'quotaBar'; b.className = 'quota-bar no-print';
+  b.innerHTML = S.role === 'coordinator' || S.role === 'teacher'
+    ? '⚠️ تجاوزت المنصة حدّ القراءة اليومي في خطة Firebase المجانية، فلا تصل البيانات الآن. يتجدد الحد يوميًا الساعة 11 صباحًا تقريبًا بتوقيت السعودية. <b>لا تنقل البنك ولا تستورد شيئًا الآن.</b>'
+    : '⚠️ المنصة تحت ضغط كبير الآن، وبعض البيانات لا تظهر. حاول مرة أخرى غدًا بعد الساعة 11 صباحًا.';
+  document.body.appendChild(b);
+});
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkVersion(true); });
 setTimeout(() => checkVersion(true), 4000);
 // يتحقق المتصفح من نسخة جديدة في كل فتح (دون الاعتماد على ذاكرة المتصفح)، وتُحدَّث الصفحة مرة واحدة عند وصول نسخة جديدة
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW && !reloaded && !S.quiz) { reloaded = true; location.reload(); } });
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(e => console.warn('sw', e));
 }
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; document.body.classList.add('can-install'); });

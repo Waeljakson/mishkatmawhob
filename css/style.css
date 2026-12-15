@@ -891,3 +891,4 @@ body:not(.landing) .ai-fab{background:linear-gradient(135deg,#0e5a40,#04170f);co
 .hm-trend span.last{background:linear-gradient(#d4a64a,#b88a32)}
 .hm-trend b{font-size:11.5px;color:#0b3d2e}.hm-trend small{font-size:10.5px;color:#8a9a93}
 .hm-par{display:flex;align-items:center;gap:14px;margin-bottom:14px}.hm-par b{display:block}.hm-par small{color:#5f6e67}
+.quota-bar{position:fixed;top:0;inset-inline:0;z-index:9999;background:#7a1f1f;color:#fff;padding:10px 16px;text-align:center;font-size:14px;line-height:1.8;box-shadow:0 4px 18px rgba(0,0,0,.3)}
